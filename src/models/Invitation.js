@@ -18,7 +18,7 @@ const Invitation = sequelize.define('Invitation', {
     type: DataTypes.INTEGER,
     allowNull: false,
     references: {
-      model: 'Tenants',
+      model: 'tenants',
       key: 'id'
     }
   },
@@ -26,7 +26,7 @@ const Invitation = sequelize.define('Invitation', {
     type: DataTypes.INTEGER,
     allowNull: false,
     references: {
-      model: 'Roles',
+      model: 'roles',
       key: 'id'
     }
   },
@@ -34,7 +34,7 @@ const Invitation = sequelize.define('Invitation', {
     type: DataTypes.INTEGER,
     allowNull: false,
     references: {
-      model: 'Users',
+      model: 'users',
       key: 'id'
     }
   },

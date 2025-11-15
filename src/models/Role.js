@@ -19,7 +19,7 @@ const Role = sequelize.define('Role', {
     type: DataTypes.INTEGER,
     allowNull: true,
     references: {
-      model: 'Tenants',
+      model: 'tenants',
       key: 'id'
     }
   },
