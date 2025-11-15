@@ -60,6 +60,90 @@ const connectDB = async () => {
         // Sync each model in order
         for (const model of syncOrder) {
           try {
+            // Special handling for Subscription model to ensure enum is created correctly
+            if (model.name === 'Subscription') {
+              // Ensure enum exists with correct values before syncing
+              try {
+                // Check if enum exists
+                const [enumExists] = await sequelize.query(`
+                  SELECT EXISTS (
+                    SELECT 1 FROM pg_type WHERE typname = 'enum_subscriptions_status'
+                  ) as exists;
+                `);
+                
+                if (enumExists && enumExists[0] && enumExists[0].exists) {
+                  // Enum exists, check values
+                  const [enumCheck] = await sequelize.query(`
+                    SELECT enumlabel 
+                    FROM pg_enum 
+                    WHERE enumtypid = (SELECT oid FROM pg_type WHERE typname = 'enum_subscriptions_status')
+                    ORDER BY enumsortorder;
+                  `);
+                  
+                  const existingValues = enumCheck && Array.isArray(enumCheck) ? enumCheck.map(e => e.enumlabel) : [];
+                  const requiredValues = ['Active', 'Trial', 'Expired', 'Cancelled', 'Upcoming'];
+                  const valuesMatch = requiredValues.every(v => existingValues.includes(v)) && 
+                                     existingValues.length === requiredValues.length;
+                  
+                  if (!valuesMatch) {
+                    console.log(`  ⚠️  enum_subscriptions_status has incorrect values.`);
+                    console.log(`      Existing: [${existingValues.join(', ')}]`);
+                    console.log(`      Required: [${requiredValues.join(', ')}]`);
+                    
+                    // Try to add missing values
+                    const missingValues = requiredValues.filter(v => !existingValues.includes(v));
+                    if (missingValues.length > 0) {
+                      console.log(`      Attempting to add missing values: [${missingValues.join(', ')}]`);
+                      for (const value of missingValues) {
+                        try {
+                          await sequelize.query(`
+                            ALTER TYPE "enum_subscriptions_status" ADD VALUE IF NOT EXISTS '${value}';
+                          `);
+                          console.log(`      ✓ Added '${value}' to enum`);
+                        } catch (addError) {
+                          console.log(`      ✗ Could not add '${value}': ${addError.message}`);
+                        }
+                      }
+                    }
+                    
+                    // If still doesn't match, warn user
+                    const [recheck] = await sequelize.query(`
+                      SELECT enumlabel 
+                      FROM pg_enum 
+                      WHERE enumtypid = (SELECT oid FROM pg_type WHERE typname = 'enum_subscriptions_status')
+                      ORDER BY enumsortorder;
+                    `);
+                    const recheckValues = recheck && Array.isArray(recheck) ? recheck.map(e => e.enumlabel) : [];
+                    const stillMismatch = !requiredValues.every(v => recheckValues.includes(v)) || 
+                                         recheckValues.length !== requiredValues.length;
+                    
+                    if (stillMismatch) {
+                      console.log(`      ⚠️  Enum still doesn't match. You may need to drop it manually:`);
+                      console.log(`         DROP TYPE IF EXISTS enum_subscriptions_status CASCADE;`);
+                    } else {
+                      console.log(`      ✓ Enum now has correct values`);
+                    }
+                  } else {
+                    console.log(`  ✓ enum_subscriptions_status has correct values`);
+                  }
+                } else {
+                  // Enum doesn't exist, create it
+                  await sequelize.query(`
+                    DO $$ 
+                    BEGIN
+                      CREATE TYPE "public"."enum_subscriptions_status" AS ENUM('Active', 'Trial', 'Expired', 'Cancelled', 'Upcoming');
+                    EXCEPTION
+                      WHEN duplicate_object THEN null;
+                    END $$;
+                  `);
+                  console.log(`  ✓ Created enum_subscriptions_status`);
+                }
+              } catch (enumError) {
+                // Enum handling failed, log and continue
+                console.log(`  ℹ️  Could not verify/create enum_subscriptions_status: ${enumError.message}`);
+              }
+            }
+            
             await model.sync(syncOptions);
             console.log(`  ✓ Synced ${model.name}`);
           } catch (error) {
@@ -83,6 +167,13 @@ const connectDB = async () => {
                   console.error(`  ✗ Failed to sync ${model.name}:`, retryError.message);
                   throw retryError;
                 }
+              } else if (errorCode === '22P02' && error.original.message && error.original.message.includes('enum')) {
+                // Invalid enum value error
+                console.error(`  ✗ Enum value error for ${model.name}:`, error.original.message);
+                console.error(`  💡 Solution: The enum type may have incorrect values.`);
+                console.error(`     You may need to drop and recreate the enum type manually, or run migrations.`);
+                console.error(`     Example: DROP TYPE IF EXISTS enum_subscriptions_status CASCADE;`);
+                throw error;
               } else {
                 // Other database errors
                 console.error(`  ✗ Error syncing ${model.name}:`, error.message);
