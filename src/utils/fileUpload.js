@@ -1,14 +1,16 @@
-const AWS = require('aws-sdk');
+const { S3Client, PutObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 
-// Configure AWS S3
-const s3 = new AWS.S3({
-  accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-  secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-  region: process.env.AWS_REGION || 'us-east-1'
+// Configure AWS S3 Client (v3)
+const s3Client = new S3Client({
+  region: process.env.AWS_REGION || 'us-east-1',
+  credentials: process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY ? {
+    accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY
+  } : undefined
 });
 
 // Check if S3 credentials are available
@@ -65,16 +67,32 @@ const generateUniqueFilename = (originalName) => {
  * @returns {Promise<string>} S3 file URL
  */
 const uploadToS3 = async (fileBuffer, filename, mimetype) => {
-  const params = {
-    Bucket: process.env.AWS_S3_BUCKET,
-    Key: `uploads/${filename}`,
+  const key = `uploads/${filename}`;
+  const bucket = process.env.AWS_S3_BUCKET;
+  const region = process.env.AWS_REGION || 'us-east-1';
+
+  const command = new PutObjectCommand({
+    Bucket: bucket,
+    Key: key,
     Body: fileBuffer,
     ContentType: mimetype,
-    ACL: 'public-read'
-  };
+    // Note: ACL is deprecated in v3, use bucket policies for public access instead
+    // ACL: 'public-read'
+  });
 
-  const result = await s3.upload(params).promise();
-  return result.Location;
+  await s3Client.send(command);
+  
+  // Construct the S3 URL manually
+  // Handle different S3 URL formats based on region
+  let url;
+  if (region === 'us-east-1') {
+    // us-east-1 uses s3.amazonaws.com (no region in URL)
+    url = `https://${bucket}.s3.amazonaws.com/${key}`;
+  } else {
+    // Other regions use s3.{region}.amazonaws.com
+    url = `https://${bucket}.s3.${region}.amazonaws.com/${key}`;
+  }
+  return url;
 };
 
 /**
@@ -132,12 +150,12 @@ const deleteFromS3 = async (fileUrl) => {
   const urlParts = fileUrl.split('/');
   const key = `uploads/${urlParts[urlParts.length - 1]}`;
 
-  const params = {
+  const command = new DeleteObjectCommand({
     Bucket: process.env.AWS_S3_BUCKET,
     Key: key
-  };
+  });
 
-  await s3.deleteObject(params).promise();
+  await s3Client.send(command);
 };
 
 /**
