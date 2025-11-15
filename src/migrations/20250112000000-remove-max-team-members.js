@@ -5,18 +5,83 @@ module.exports = {
     const transaction = await queryInterface.sequelize.transaction();
 
     try {
-      // Remove max_team_members from plans table
-      await queryInterface.removeColumn('plans', 'max_team_members', { transaction });
+      // Check if plans table exists and has max_team_members column
+      const [plansTable] = await queryInterface.sequelize.query(
+        `SELECT table_name FROM information_schema.tables 
+         WHERE table_schema = 'public' AND table_name = 'plans'`,
+        { transaction }
+      );
 
-      // Remove max_team_members from subscriptions table
-      await queryInterface.removeColumn('subscriptions', 'max_team_members', { transaction });
+      if (plansTable.length > 0) {
+        const [plansColumn] = await queryInterface.sequelize.query(
+          `SELECT column_name FROM information_schema.columns 
+           WHERE table_name = 'plans' AND column_name = 'max_team_members'`,
+          { transaction }
+        );
 
-      // Remove team_members_used from plan_usage table
-      await queryInterface.removeColumn('plan_usage', 'team_members_used', { transaction });
+        if (plansColumn.length > 0) {
+          await queryInterface.removeColumn('plans', 'max_team_members', { transaction });
+          console.log('✅ Removed max_team_members column from plans table');
+        } else {
+          console.log('ℹ️  max_team_members column does not exist in plans table');
+        }
+      } else {
+        console.log('ℹ️  plans table does not exist');
+      }
+
+      // Check if subscriptions table exists and has max_team_members column
+      const [subscriptionsTable] = await queryInterface.sequelize.query(
+        `SELECT table_name FROM information_schema.tables 
+         WHERE table_schema = 'public' AND table_name = 'subscriptions'`,
+        { transaction }
+      );
+
+      if (subscriptionsTable.length > 0) {
+        const [subscriptionsColumn] = await queryInterface.sequelize.query(
+          `SELECT column_name FROM information_schema.columns 
+           WHERE table_name = 'subscriptions' AND column_name = 'max_team_members'`,
+          { transaction }
+        );
+
+        if (subscriptionsColumn.length > 0) {
+          await queryInterface.removeColumn('subscriptions', 'max_team_members', { transaction });
+          console.log('✅ Removed max_team_members column from subscriptions table');
+        } else {
+          console.log('ℹ️  max_team_members column does not exist in subscriptions table');
+        }
+      } else {
+        console.log('ℹ️  subscriptions table does not exist');
+      }
+
+      // Check if plan_usage table exists and has team_members_used column
+      const [planUsageTable] = await queryInterface.sequelize.query(
+        `SELECT table_name FROM information_schema.tables 
+         WHERE table_schema = 'public' AND table_name = 'plan_usage'`,
+        { transaction }
+      );
+
+      if (planUsageTable.length > 0) {
+        const [planUsageColumn] = await queryInterface.sequelize.query(
+          `SELECT column_name FROM information_schema.columns 
+           WHERE table_name = 'plan_usage' AND column_name = 'team_members_used'`,
+          { transaction }
+        );
+
+        if (planUsageColumn.length > 0) {
+          await queryInterface.removeColumn('plan_usage', 'team_members_used', { transaction });
+          console.log('✅ Removed team_members_used column from plan_usage table');
+        } else {
+          console.log('ℹ️  team_members_used column does not exist in plan_usage table');
+        }
+      } else {
+        console.log('ℹ️  plan_usage table does not exist');
+      }
 
       await transaction.commit();
+      console.log('✅ Migration completed successfully');
     } catch (error) {
       await transaction.rollback();
+      console.error('❌ Migration failed:', error);
       throw error;
     }
   },
@@ -25,29 +90,94 @@ module.exports = {
     const transaction = await queryInterface.sequelize.transaction();
 
     try {
-      // Add max_team_members back to plans table
-      await queryInterface.addColumn('plans', 'max_team_members', {
-        type: Sequelize.INTEGER,
-        allowNull: false,
-        defaultValue: 0
-      }, { transaction });
+      // Check if plans table exists before adding column
+      const [plansTable] = await queryInterface.sequelize.query(
+        `SELECT table_name FROM information_schema.tables 
+         WHERE table_schema = 'public' AND table_name = 'plans'`,
+        { transaction }
+      );
 
-      // Add max_team_members back to subscriptions table
-      await queryInterface.addColumn('subscriptions', 'max_team_members', {
-        type: Sequelize.INTEGER,
-        allowNull: true
-      }, { transaction });
+      if (plansTable.length > 0) {
+        const [plansColumn] = await queryInterface.sequelize.query(
+          `SELECT column_name FROM information_schema.columns 
+           WHERE table_name = 'plans' AND column_name = 'max_team_members'`,
+          { transaction }
+        );
 
-      // Add team_members_used back to plan_usage table
-      await queryInterface.addColumn('plan_usage', 'team_members_used', {
-        type: Sequelize.INTEGER,
-        allowNull: false,
-        defaultValue: 0
-      }, { transaction });
+        if (plansColumn.length === 0) {
+          await queryInterface.addColumn('plans', 'max_team_members', {
+            type: Sequelize.INTEGER,
+            allowNull: false,
+            defaultValue: 0
+          }, { transaction });
+          console.log('✅ Added max_team_members column back to plans table');
+        } else {
+          console.log('ℹ️  max_team_members column already exists in plans table');
+        }
+      } else {
+        console.log('ℹ️  plans table does not exist, skipping');
+      }
+
+      // Check if subscriptions table exists before adding column
+      const [subscriptionsTable] = await queryInterface.sequelize.query(
+        `SELECT table_name FROM information_schema.tables 
+         WHERE table_schema = 'public' AND table_name = 'subscriptions'`,
+        { transaction }
+      );
+
+      if (subscriptionsTable.length > 0) {
+        const [subscriptionsColumn] = await queryInterface.sequelize.query(
+          `SELECT column_name FROM information_schema.columns 
+           WHERE table_name = 'subscriptions' AND column_name = 'max_team_members'`,
+          { transaction }
+        );
+
+        if (subscriptionsColumn.length === 0) {
+          await queryInterface.addColumn('subscriptions', 'max_team_members', {
+            type: Sequelize.INTEGER,
+            allowNull: true
+          }, { transaction });
+          console.log('✅ Added max_team_members column back to subscriptions table');
+        } else {
+          console.log('ℹ️  max_team_members column already exists in subscriptions table');
+        }
+      } else {
+        console.log('ℹ️  subscriptions table does not exist, skipping');
+      }
+
+      // Check if plan_usage table exists before adding column
+      const [planUsageTable] = await queryInterface.sequelize.query(
+        `SELECT table_name FROM information_schema.tables 
+         WHERE table_schema = 'public' AND table_name = 'plan_usage'`,
+        { transaction }
+      );
+
+      if (planUsageTable.length > 0) {
+        const [planUsageColumn] = await queryInterface.sequelize.query(
+          `SELECT column_name FROM information_schema.columns 
+           WHERE table_name = 'plan_usage' AND column_name = 'team_members_used'`,
+          { transaction }
+        );
+
+        if (planUsageColumn.length === 0) {
+          await queryInterface.addColumn('plan_usage', 'team_members_used', {
+            type: Sequelize.INTEGER,
+            allowNull: false,
+            defaultValue: 0
+          }, { transaction });
+          console.log('✅ Added team_members_used column back to plan_usage table');
+        } else {
+          console.log('ℹ️  team_members_used column already exists in plan_usage table');
+        }
+      } else {
+        console.log('ℹ️  plan_usage table does not exist, skipping');
+      }
 
       await transaction.commit();
+      console.log('✅ Rollback migration completed successfully');
     } catch (error) {
       await transaction.rollback();
+      console.error('❌ Rollback migration failed:', error);
       throw error;
     }
   }
