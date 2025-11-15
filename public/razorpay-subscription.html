@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Razorpay Subscription Payment</title>
+
+  <!-- Razorpay Checkout SDK -->
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 40px;
+      background: #f8f9fa;
+    }
+    button {
+      background-color: #3399cc;
+      color: #fff;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 5px;
+      margin: 10px;
+      cursor: pointer;
+    }
+    button:disabled { background: #ccc; cursor: not-allowed; }
+    pre { background: #222; color: #eee; padding: 10px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <h2>💳 Razorpay Subscription Payment</h2>
+
+  <div style="background: #fff3cd; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+    <h4 style="margin-top: 0;">💡 Payment Flow Info:</h4>
+    <p><strong>Trial Users:</strong> Only <strong>Card</strong> payments allowed. Card will be <strong>authorized</strong> now and charged after the trial ends.</p>
+    <p><strong>Returning Users:</strong> All payment methods available (Card, UPI, Wallet, NetBanking).</p>
+  </div>
+
+  <button id="createOrder">1️⃣ Create Subscription</button>
+  <button id="payNow" disabled>2️⃣ Pay Now</button>
+  <button id="capture" disabled>3️⃣ Capture Payment</button>
+
+  <h3>Logs:</h3>
+  <pre id="log">Click "Create Subscription" to start...</pre>
+
+  <script>
+    const API_BASE = "http://localhost:3000/api/v1/subscriptions";
+    const AUTH_TOKEN = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MTUyMSwiZW1haWwiOiJrYWlsYXNoLm1ld2FkYUBnb3VuaWNyZXcuY29tIiwidGVuYW50X2lkIjoxNTYxLCJyb2xlX2lkIjoxMiwidHdvZmFfZW5hYmxlZCI6ZmFsc2UsInJvbGUiOiJhZG1pbiIsInBlcm1pc3Npb25zIjpbInVzZXJzOmNyZWF0ZSIsInVzZXJzOnJlYWQiLCJ1c2Vyczp1cGRhdGUiLCJ1c2VyczpkZWxldGUiLCJ1c2VyczpsaXN0IiwidXNlcnM6aW52aXRlIiwicm9sZXM6Y3JlYXRlIiwicm9sZXM6cmVhZCIsInJvbGVzOnVwZGF0ZSIsInJvbGVzOmRlbGV0ZSIsInJvbGVzOmxpc3QiLCJyb2xlczphc3NpZ24iLCJwZXJtaXNzaW9uczpsaXN0IiwicGVybWlzc2lvbnM6cmVhZCIsInBlcm1pc3Npb25zOnN5bmMiLCJ0ZW5hbnRzOnJlYWQiLCJ0ZW5hbnRzOnVwZGF0ZSIsInRlbmFudHM6c3VzcGVuZCIsInRlbmFudHM6YWN0aXZhdGUiLCJzdWJzY3JpcHRpb25zOnJlYWQiLCJzdWJzY3JpcHRpb25zOnVwZGF0ZSIsInN1YnNjcmlwdGlvbnM6bWFuYWdlIiwiYmlsbGluZzpyZWFkIiwiYmlsbGluZzptYW5hZ2UiLCJpbnZpdGF0aW9uczpjcmVhdGUiLCJpbnZpdGF0aW9uczpyZWFkIiwiaW52aXRhdGlvbnM6dXBkYXRlIiwiaW52aXRhdGlvbnM6ZGVsZXRlIiwiaW52aXRhdGlvbnM6cmVzZW5kIiwiYXVkaXRfbG9nczpyZWFkIiwiYXVkaXRfbG9nczpleHBvcnQiLCJzZXR0aW5nczpyZWFkIiwic2V0dGluZ3M6dXBkYXRlIiwicmJhYzpyZWFkIiwicmJhYzp1cGRhdGUiLCJmaWxlczp1cGxvYWQiLCJmaWxlczpkZWxldGUiLCJyZXBvcnRzOnJlYWQiLCJyZXBvcnRzOmV4cG9ydCIsIm1lOnJlYWQiLCJtZTp1cGRhdGUiLCJzeXN0ZW06bW9uaXRvciIsInN1YnNjcmlwdGlvbnM6Y3JlYXRlIl0sImlhdCI6MTc2Mjc1Mjk4NywiZXhwIjoxNzYzMzU3Nzg3fQ.CtzuqadvaBnD5GBzhDHMSgkcQ_70utsB77ZZ8WKrz6s";
+    const PLAN_ID = 2;
+    const TENANT_ID = 1561;
+
+    const logEl = document.getElementById("log");
+    const log = (m) => logEl.textContent = typeof m === 'string' ? m : JSON.stringify(m, null, 2);
+
+    let orderId = null;
+    let razorpayKey = null;
+    let orderAmount = null;
+    let authorizeOnly = false;
+
+    // Step 1: Create Razorpay Order
+    document.getElementById("createOrder").onclick = async () => {
+      log("Creating Razorpay order...");
+      const res = await fetch(`${API_BASE}/create-subscription`, {
+        method: "POST",
+        headers: {
+          "accept": "application/json",
+          "Content-Type": "application/json",
+          "Authorization": AUTH_TOKEN
+        },
+        body: JSON.stringify({
+          plan_id: PLAN_ID,
+          tenant_id: TENANT_ID,
+          provider: "razorpay"
+        })
+      });
+
+      const data = await res.json();
+      log(data);
+
+      if (data.success && data.order_id) {
+        orderId = data.order_id;
+        razorpayKey = data.razorpay_key;
+        orderAmount = parseFloat(data.amount) * 100; // Convert ₹ to paise
+        authorizeOnly = data.authorize_only || false;
+        document.getElementById("payNow").disabled = false;
+
+        log(`✅ Order created!
+Order ID: ${orderId}
+Authorize Only: ${authorizeOnly}
+Amount: ₹${data.amount}`);
+      } else {
+        log("❌ Failed to create order: " + JSON.stringify(data, null, 2));
+      }
+    };
+
+    // Step 2: Launch Razorpay Checkout
+    document.getElementById("payNow").onclick = () => {
+      if (!orderId || !razorpayKey) return alert("No order or Razorpay key!");
+
+      const options = {
+        key: razorpayKey,
+        amount: orderAmount,
+        currency: 'INR',
+        name: 'Ranblitz',
+        description: 'Subscription Payment',
+        order_id: orderId,
+        handler: function (response) {
+          log("💰 Payment Authorized: " + JSON.stringify(response, null, 2));
+          document.getElementById("capture").disabled = true;
+
+          // Save payment details
+          window.razorpayPaymentId = response.razorpay_payment_id;
+          window.razorpayOrderId = response.razorpay_order_id;
+
+          if (authorizeOnly) {
+            log("✅ Card authorized successfully. Capture will happen after trial.");
+            // Do NOT call capture now
+          } else {
+            log("✅ Payment captured immediately (paid user).");
+            document.getElementById("capture").disabled = false;
+          }
+        },
+        prefill: {
+          name: 'Test User',
+          email: 'test@example.com',
+          contact: '9999999999'
+        },
+        theme: {
+          color: '#3399cc'
+        },
+        method: authorizeOnly
+          ? { card: true, netbanking: false, wallet: false, upi: false }
+          : { card: true, netbanking: true, wallet: true, upi: true },
+        modal: {
+          ondismiss: function() {
+            log("❌ Payment cancelled by user.");
+          }
+        }
+      };
+
+      const rzp = new Razorpay(options);
+      rzp.open();
+      log("🟢 Razorpay checkout opened! Complete your transaction.");
+    };
+
+    // Step 3: Capture Authorized Payment (for trial → after trial period)
+    document.getElementById("capture").onclick = async () => {
+      if (!window.razorpayPaymentId) return alert("No payment ID found!");
+      log("Capturing payment...");
+
+      const res = await fetch(`${API_BASE}/capture-payment`, {
+        method: "POST",
+        headers: {
+          "accept": "application/json",
+          "Content-Type": "application/json",
+          "Authorization": AUTH_TOKEN
+        },
+        body: JSON.stringify({
+          order_id: orderId,
+          razorpay_payment_id: window.razorpayPaymentId,
+          plan_id: PLAN_ID,
+          tenant_id: TENANT_ID,
+          provider: "razorpay"
+        })
+      });
+
+      const data = await res.json();
+      log("🎉 Capture result: " + JSON.stringify(data, null, 2));
+    };
+  </script>
+</body>
+</html>

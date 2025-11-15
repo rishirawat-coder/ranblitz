@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cashfree Hybrid Subscription Payment</title>
+
+  <!-- ✅ Cashfree Drop Checkout SDK -->
+  <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f7f9fb;
+      padding: 40px;
+    }
+    button {
+      background: #0069d9;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      padding: 10px 20px;
+      margin: 10px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover { background: #0053b3; }
+    button:disabled { background: #ccc; cursor: not-allowed; }
+    pre {
+      background: #222;
+      color: #eee;
+      padding: 10px;
+      border-radius: 6px;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+    .info-box {
+      background: #fff3cd;
+      border-radius: 8px;
+      padding: 15px;
+      margin-bottom: 20px;
+    }
+  </style>
+</head>
+<body>
+  <h2>💳 Cashfree Subscription Payment Demo</h2>
+
+  <div class="info-box">
+    <h4>💡 How It Works:</h4>
+    <p><strong>Trial Users:</strong> Only <b>Card</b> payments allowed. Card will be authorized now, charged after trial ends.</p>
+    <p><strong>Returning Users:</strong> All payment methods available (Card, UPI, Wallet, PayLater, NetBanking).</p>
+  </div>
+
+  <button id="createOrder">1️⃣ Create Subscription</button>
+  <button id="payNow" disabled>2️⃣ Pay Now</button>
+  <button id="capture" disabled>3️⃣ Capture Payment</button>
+
+  <h3>Logs:</h3>
+  <pre id="log">Click "Create Subscription" to start...</pre>
+
+  <script>
+    // ======= CONFIG =======
+    const API_BASE = "http://localhost:3000/api/v1/subscriptions";
+    const AUTH_TOKEN = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MTUyMSwiZW1haWwiOiJrYWlsYXNoLm1ld2FkYUBnb3VuaWNyZXcuY29tIiwidGVuYW50X2lkIjoxNTYxLCJyb2xlX2lkIjoxMiwidHdvZmFfZW5hYmxlZCI6ZmFsc2UsInJvbGUiOiJhZG1pbiIsInBlcm1pc3Npb25zIjpbInVzZXJzOmNyZWF0ZSIsInVzZXJzOnJlYWQiLCJ1c2Vyczp1cGRhdGUiLCJ1c2VyczpkZWxldGUiLCJ1c2VyczpsaXN0IiwidXNlcnM6aW52aXRlIiwicm9sZXM6Y3JlYXRlIiwicm9sZXM6cmVhZCIsInJvbGVzOnVwZGF0ZSIsInJvbGVzOmRlbGV0ZSIsInJvbGVzOmxpc3QiLCJyb2xlczphc3NpZ24iLCJwZXJtaXNzaW9uczpsaXN0IiwicGVybWlzc2lvbnM6cmVhZCIsInBlcm1pc3Npb25zOnN5bmMiLCJ0ZW5hbnRzOnJlYWQiLCJ0ZW5hbnRzOnVwZGF0ZSIsInRlbmFudHM6c3VzcGVuZCIsInRlbmFudHM6YWN0aXZhdGUiLCJzdWJzY3JpcHRpb25zOnJlYWQiLCJzdWJzY3JpcHRpb25zOnVwZGF0ZSIsInN1YnNjcmlwdGlvbnM6bWFuYWdlIiwiYmlsbGluZzpyZWFkIiwiYmlsbGluZzptYW5hZ2UiLCJpbnZpdGF0aW9uczpjcmVhdGUiLCJpbnZpdGF0aW9uczpyZWFkIiwiaW52aXRhdGlvbnM6dXBkYXRlIiwiaW52aXRhdGlvbnM6ZGVsZXRlIiwiaW52aXRhdGlvbnM6cmVzZW5kIiwiYXVkaXRfbG9nczpyZWFkIiwiYXVkaXRfbG9nczpleHBvcnQiLCJzZXR0aW5nczpyZWFkIiwic2V0dGluZ3M6dXBkYXRlIiwicmJhYzpyZWFkIiwicmJhYzp1cGRhdGUiLCJmaWxlczp1cGxvYWQiLCJmaWxlczpkZWxldGUiLCJyZXBvcnRzOnJlYWQiLCJyZXBvcnRzOmV4cG9ydCIsIm1lOnJlYWQiLCJtZTp1cGRhdGUiLCJzeXN0ZW06bW9uaXRvciIsInN1YnNjcmlwdGlvbnM6Y3JlYXRlIl0sImlhdCI6MTc2Mjc1Mjk4NywiZXhwIjoxNzYzMzU3Nzg3fQ.CtzuqadvaBnD5GBzhDHMSgkcQ_70utsB77ZZ8WKrz6s"; // Replace this
+    const PLAN_ID = 2;
+    const TENANT_ID = 1561;
+
+    const logEl = document.getElementById("log");
+    const log = (m) => logEl.textContent = typeof m === 'string' ? m : JSON.stringify(m, null, 2);
+
+    let orderId = null;
+    let paymentSessionId = null;
+    let isPayLater = false; // Will be set after order creation
+
+    // ======= STEP 1: CREATE ORDER =======
+    document.getElementById("createOrder").onclick = async () => {
+      log("⏳ Creating subscription order...");
+
+      const res = await fetch(`${API_BASE}/create-subscription`, {
+        method: "POST",
+        headers: {
+          "accept": "application/json",
+          "Content-Type": "application/json",
+          "Authorization": AUTH_TOKEN
+        },
+        body: JSON.stringify({
+          plan_id: PLAN_ID,
+          tenant_id: TENANT_ID,
+          provider: "cashfree"
+        })
+      });
+
+      const data = await res.json();
+      log(data);
+
+      if (data.success && data.payment_session_id) {
+        orderId = data.order_id;
+        paymentSessionId = data.payment_session_id;
+        isPayLater = data.authorize_only === true; // detect trial (authorize only)
+
+        log(`✅ Order created successfully!\nAuthorize only: ${isPayLater}`);
+        document.getElementById("payNow").disabled = false;
+      } else {
+        log("❌ Failed to create order: " + JSON.stringify(data, null, 2));
+      }
+    };
+
+    // ======= STEP 2: PAY (AUTHORIZE OR CAPTURE) =======
+    document.getElementById("payNow").onclick = () => {
+      if (!paymentSessionId) return alert("No payment session found!");
+
+      if (isPayLater) {
+        alert("⚠️ Trial Mode: Only card payments allowed.\nYour card will be authorized now and charged after the trial ends.");
+      }
+
+      log("🟢 Opening Cashfree checkout...");
+
+      try {
+        const cashfree = Cashfree({ mode: "sandbox" }); // use 'production' later
+
+        const checkoutOptions = {
+          paymentSessionId,
+          returnUrl: `${window.location.origin}/payment/success?order_id=${orderId}&provider=cashfree`,
+          redirectTarget: "_modal"
+        };
+
+        // 🔒 DOM Patch (Optional)
+        // This hides UPI / Wallet / PayLater tabs for trial flows (works with Drop v3)
+        if (isPayLater) {
+          const observer = new MutationObserver(() => {
+            document.querySelectorAll('[data-testid*="upi"], [data-testid*="wallet"], [data-testid*="netbanking"], [data-testid*="paylater"]').forEach(el => el.style.display = "none");
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
+        }
+
+        cashfree.checkout(checkoutOptions).then((result) => {
+          if (result.error) {
+            log("❌ Payment Error: " + JSON.stringify(result.error, null, 2));
+          } else if (result.redirect) {
+            log("➡️ Redirecting to payment page...");
+          } else if (result.paymentDetails) {
+            log("✅ Payment Completed: " + JSON.stringify(result.paymentDetails, null, 2));
+            document.getElementById("capture").disabled = false;
+          }
+        }).catch((error) => {
+          log("⚠️ Payment failed or cancelled: " + JSON.stringify(error, null, 2));
+        });
+
+      } catch (error) {
+        log("Error initializing Cashfree SDK: " + error.message);
+      }
+    };
+
+    // ======= STEP 3: CAPTURE (AFTER TRIAL OR SUCCESS) =======
+    document.getElementById("capture").onclick = async () => {
+      if (!orderId) return alert("No order found!");
+      log("Capturing payment...");
+
+      const res = await fetch(`${API_BASE}/capture-payment`, {
+        method: "POST",
+        headers: {
+          "accept": "application/json",
+          "Content-Type": "application/json",
+          "Authorization": AUTH_TOKEN
+        },
+        body: JSON.stringify({
+          order_id: orderId,
+          plan_id: PLAN_ID,
+          tenant_id: TENANT_ID,
+          provider: "cashfree"
+        })
+      });
+
+      const data = await res.json();
+      log("Capture Result: " + JSON.stringify(data, null, 2));
+    };
+  </script>
+</body>
+</html>

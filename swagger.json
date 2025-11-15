@@ -1,0 +1,3563 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "Ranblitz Backend Core API",
+    "version": "1.0.0",
+    "description": "Core Platform Microservice for Ranblitz SaaS - A multi-tenant platform with authentication, user management, tenant management, and billing capabilities.",
+    "contact": {
+      "name": "Ranblitz Team",
+      "email": "support@ranblitz.com"
+    },
+    "license": {
+      "name": "MIT",
+      "url": "https://opensource.org/licenses/MIT"
+    }
+  },
+  "host": "localhost:3000",
+  "basePath": "/api/v1",
+  "schemes": ["http", "https"],
+  "consumes": ["application/json"],
+  "produces": ["application/json"],
+  "securityDefinitions": {
+    "BearerAuth": {
+      "type": "apiKey",
+      "name": "Authorization",
+      "in": "header",
+      "description": "JWT Authorization header using the Bearer scheme. Example: 'Bearer {token}'"
+    }
+  },
+  "tags": [
+    {
+      "name": "Authentication",
+      "description": "Authentication and authorization endpoints"
+    },
+    {
+      "name": "Users",
+      "description": "User management endpoints"
+    },
+    {
+      "name": "Upload",
+      "description": "File upload endpoints (S3 or local storage)"
+    },
+    {
+      "name": "Roles",
+      "description": "Role management endpoints"
+    },
+    {
+      "name": "Tenants",
+      "description": "Tenant management endpoints"
+    },
+    {
+      "name": "Plans",
+      "description": "Plan management endpoints"
+    },
+    {
+      "name": "Subscriptions",
+      "description": "Subscription management endpoints"
+    },
+    {
+      "name": "Usage",
+      "description": "Usage tracking endpoints"
+    },
+    {
+      "name": "Invitations",
+      "description": "User invitation endpoints"
+    },
+    {
+      "name": "Permissions",
+      "description": "Permission management endpoints"
+    },
+    {
+      "name": "User Permissions",
+      "description": "User direct permission management endpoints"
+    }
+  ],
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Register a new user",
+        "description": "Creates a new user account with a new tenant (workspace)",
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "description": "User registration details",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["email", "password", "name"],
+              "properties": {
+                "email": {
+                  "type": "string",
+                  "format": "email",
+                  "example": "john.doe@example.com"
+                },
+                "password": {
+                  "type": "string",
+                  "format": "password",
+                  "example": "SecurePassword123!"
+                },
+                "name": {
+                  "type": "string",
+                  "example": "John Doe"
+                },
+                "phone_number": {
+                  "type": "string",
+                  "description": "Optional phone number",
+                  "example": "+1234567890"
+                },
+                "tenant_name": {
+                  "type": "string",
+                  "example": "My Company"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "User registered successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "string",
+                  "example": "User registered successfully"
+                },
+                "user": {
+                  "$ref": "#/definitions/User"
+                },
+                "tokens": {
+                  "$ref": "#/definitions/TokenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "User already exists or validation error",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Login user",
+        "description": "Authenticate user with email and password. If 2FA is enabled, sends OTP to email and returns requires_2fa flag. If 2FA is disabled, returns JWT tokens directly.",
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "description": "Login credentials",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["email", "password"],
+              "properties": {
+                "email": {
+                  "type": "string",
+                  "format": "email",
+                  "example": "john.doe@example.com"
+                },
+                "password": {
+                  "type": "string",
+                  "format": "password",
+                  "example": "SecurePassword123!"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Login successful or OTP sent",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Login successful"
+                },
+                "requires_2fa": {
+                  "type": "boolean",
+                  "description": "True if 2FA is enabled and OTP was sent"
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    },
+                    "twofa_enabled": {
+                      "type": "boolean"
+                    },
+                    "user": {
+                      "$ref": "#/definitions/User"
+                    },
+                    "token": {
+                      "type": "string"
+                    },
+                    "refreshToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credentials",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "403": {
+            "description": "Account is inactive",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/auth/verify-otp": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Verify OTP for 2FA login",
+        "description": "Verify the OTP sent to email and complete the login process. Returns JWT tokens on successful verification.",
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "description": "OTP verification details",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["email", "otp"],
+              "properties": {
+                "email": {
+                  "type": "string",
+                  "format": "email",
+                  "example": "john.doe@example.com"
+                },
+                "otp": {
+                  "type": "string",
+                  "pattern": "^\\d{6}$",
+                  "description": "6-digit OTP sent to email",
+                  "example": "123456"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OTP verified successfully, login complete",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "message": {
+                  "type": "string",
+                  "example": "OTP verified successfully. Login complete."
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/definitions/User"
+                    },
+                    "token": {
+                      "type": "string",
+                      "description": "JWT access token"
+                    },
+                    "refreshToken": {
+                      "type": "string",
+                      "description": "JWT refresh token"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "2FA is not enabled for this account",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "401": {
+            "description": "Invalid or expired OTP",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "403": {
+            "description": "Account is inactive",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/auth/google": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "Google OAuth login",
+        "description": "Initiates Google OAuth authentication flow",
+        "responses": {
+          "302": {
+            "description": "Redirects to Google OAuth consent screen"
+          }
+        }
+      }
+    },
+    "/auth/google/callback": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "Google OAuth callback",
+        "description": "Handles Google OAuth callback and creates/authenticates user",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code",
+            "type": "string",
+            "required": true,
+            "description": "Authorization code from Google"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirects to frontend with tokens"
+          }
+        }
+      }
+    },
+    "/auth/enable-2fa": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Enable two-factor authentication",
+        "description": "Enables email-based 2FA for the authenticated user. OTP will be sent to user's email on login.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "2FA enabled successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "message": {
+                  "type": "string",
+                  "example": "2FA enabled successfully. You will receive an OTP via email on your next login."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "2FA is already enabled",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/auth/disable-2fa": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Disable two-factor authentication",
+        "description": "Disables email-based 2FA for the authenticated user",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "2FA disabled successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "message": {
+                  "type": "string",
+                  "example": "2FA disabled successfully"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "2FA is already disabled",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/auth/refresh-token": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Refresh access token",
+        "description": "Get a new access token using refresh token",
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "description": "Refresh token",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["refreshToken"],
+              "properties": {
+                "refreshToken": {
+                  "type": "string",
+                  "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Token refreshed successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "accessToken": {
+                  "type": "string"
+                },
+                "refreshToken": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired refresh token",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Logout user",
+        "description": "Revokes refresh tokens for the user",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "description": "Refresh token to revoke (optional)",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "refreshToken": {
+                  "type": "string",
+                  "description": "Specific refresh token to revoke"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Logged out successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "string",
+                  "example": "Logged out successfully"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/auth/forgot-password": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Request password reset",
+        "description": "Sends a password reset link to the user's email address",
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "description": "User email",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["email"],
+              "properties": {
+                "email": {
+                  "type": "string",
+                  "format": "email",
+                  "example": "john.doe@example.com"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Password reset link sent",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Password reset link has been sent to your email"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "404": {
+            "description": "User not found",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/auth/reset-password": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Reset password",
+        "description": "Resets the user's password using the reset token. This endpoint is used both for password reset requests and for team member invitations. When a user receives an invitation email, they use the password reset link to set their initial password. If the token is from an invitation, the invitation will be automatically marked as accepted upon successful password reset.",
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "description": "Reset token and new password",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["token", "newPassword"],
+              "properties": {
+                "token": {
+                  "type": "string",
+                  "description": "Password reset token from email",
+                  "example": "abc123xyz789"
+                },
+                "newPassword": {
+                  "type": "string",
+                  "format": "password",
+                  "description": "New password (min 8 chars, 1 uppercase, 1 lowercase, 1 digit, 1 special char)",
+                  "example": "NewSecurePass123!"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Password reset successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Password has been reset successfully"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error or invalid token",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "404": {
+            "description": "Invalid or expired reset token",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/users/me": {
+      "get": {
+        "tags": ["Users"],
+        "summary": "Get current user profile",
+        "description": "Returns the profile of the authenticated user",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User profile retrieved successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "user": {
+                  "$ref": "#/definitions/UserProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "404": {
+            "description": "User not found",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["Users"],
+        "summary": "Update current user profile",
+        "description": "Updates the profile of the authenticated user. Email cannot be updated through this endpoint.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "description": "User profile updates (name, phone_number, and profile_image)",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "User's full name",
+                  "example": "John Doe"
+                },
+                "phone_number": {
+                  "type": "string",
+                  "description": "User's phone number in international format",
+                  "example": "+1234567890"
+                },
+                "profile_image": {
+                  "type": "string",
+                  "description": "URL to user's profile image (from /upload endpoint)",
+                  "example": "https://your-bucket.s3.amazonaws.com/uploads/1699105920-abc123.jpg"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profile updated successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Profile updated successfully"
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "phone_number": {
+                          "type": "string"
+                        },
+                        "profile_image": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - Email update attempted",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Email cannot be updated. Please contact support if you need to change your email."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "404": {
+            "description": "User not found",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/users/change-password": {
+      "post": {
+        "tags": ["Users"],
+        "summary": "Change user password",
+        "description": "Changes the password for the authenticated user",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "description": "Password change details",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["current_password", "new_password"],
+              "properties": {
+                "current_password": {
+                  "type": "string",
+                  "format": "password",
+                  "example": "OldPassword123!"
+                },
+                "new_password": {
+                  "type": "string",
+                  "format": "password",
+                  "example": "NewPassword123!"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Password changed successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "string",
+                  "example": "Password changed successfully"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Current password is incorrect or unauthorized",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "tags": ["Users"],
+        "summary": "Get all users in tenant",
+        "description": "Returns all users in the current tenant (Admin only)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Users retrieved successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "users": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/UserProfile"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "403": {
+            "description": "Forbidden - Admin role required",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "tags": ["Users"],
+        "summary": "Get specific user by ID",
+        "description": "Returns detailed information about a specific user in the tenant. Includes user details, role information, and tenant association. Admin role required.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "type": "integer",
+            "format": "int64",
+            "required": true,
+            "description": "User ID (integer)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User retrieved successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "message": {
+                  "type": "string",
+                  "example": "User retrieved successfully"
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "example": 1
+                        },
+                        "email": {
+                          "type": "string",
+                          "example": "user@example.com"
+                        },
+                        "name": {
+                          "type": "string",
+                          "example": "John Doe"
+                        },
+                        "phone_number": {
+                          "type": "string",
+                          "example": "+1234567890"
+                        },
+                        "tenant_id": {
+                          "type": "integer",
+                          "example": 1
+                        },
+                        "role_id": {
+                          "type": "integer",
+                          "example": 2
+                        },
+                        "is_active": {
+                          "type": "boolean",
+                          "example": true
+                        },
+                        "twofa_enabled": {
+                          "type": "boolean",
+                          "example": false
+                        },
+                        "google_id": {
+                          "type": "string",
+                          "example": null
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "updated_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "Role": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "name": {
+                              "type": "string",
+                              "example": "admin"
+                            },
+                            "permissions": {
+                              "type": "object",
+                              "description": "Role permissions object"
+                            }
+                          }
+                        },
+                        "Tenant": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "name": {
+                              "type": "string",
+                              "example": "My Company"
+                            },
+                            "domain": {
+                              "type": "string",
+                              "example": "mycompany.com"
+                            },
+                            "plan": {
+                              "type": "string",
+                              "example": "premium"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - Invalid user ID format",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "errors": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "msg": {
+                        "type": "string",
+                        "example": "User ID must be a valid integer"
+                      },
+                      "param": {
+                        "type": "string",
+                        "example": "id"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "403": {
+            "description": "Forbidden - Admin role required",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "404": {
+            "description": "User not found in this tenant",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "message": {
+                  "type": "string",
+                  "example": "User not found in this tenant"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Internal server error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{id}/role": {
+      "put": {
+        "tags": ["Users"],
+        "summary": "Update user role",
+        "description": "Updates the role of a user in the tenant (Admin only)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "type": "integer",
+            "format": "int64",
+            "required": true,
+            "description": "User ID (integer)"
+          },
+          {
+            "in": "body",
+            "name": "body",
+            "description": "New role assignment",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["role_id"],
+              "properties": {
+                "role_id": {
+                  "type": "integer",
+                  "example": 2
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User role updated successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "string",
+                  "example": "User role updated successfully"
+                },
+                "user": {
+                  "$ref": "#/definitions/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "403": {
+            "description": "Forbidden - Admin role required",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "404": {
+            "description": "User or role not found",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+
+    "/upload": {
+      "post": {
+        "tags": ["Upload"],
+        "summary": "Upload a file (image)",
+        "description": "Upload an image file. Uploads to S3 if credentials are configured, otherwise stores locally. Returns the file URL.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "consumes": ["multipart/form-data"],
+        "parameters": [
+          {
+            "in": "formData",
+            "name": "file",
+            "type": "file",
+            "required": true,
+            "description": "Image file to upload (JPEG, PNG, GIF, WebP - Max 5MB)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File uploaded successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "message": {
+                  "type": "string",
+                  "example": "File uploaded successfully"
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "example": "https://your-bucket.s3.amazonaws.com/uploads/1699105920-abc123.jpg"
+                    },
+                    "filename": {
+                      "type": "string",
+                      "example": "1699105920-abc123.jpg"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "example": 245678
+                    },
+                    "mimetype": {
+                      "type": "string",
+                      "example": "image/jpeg"
+                    },
+                    "storage": {
+                      "type": "string",
+                      "enum": ["s3", "local"],
+                      "example": "s3"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - Invalid file type or size",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Invalid file type. Only JPEG, PNG, GIF, and WebP images are allowed."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "message": {
+                  "type": "string",
+                  "example": "File upload failed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/upload/info": {
+      "get": {
+        "tags": ["Upload"],
+        "summary": "Get upload configuration info",
+        "description": "Returns information about the upload configuration including storage type, file size limits, and allowed file types",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Upload configuration retrieved successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "storage": {
+                      "type": "string",
+                      "enum": ["s3", "local"],
+                      "example": "s3"
+                    },
+                    "maxFileSize": {
+                      "type": "string",
+                      "example": "5MB"
+                    },
+                    "allowedTypes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "example": ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"]
+                    },
+                    "s3Configured": {
+                      "type": "boolean",
+                      "example": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{id}": {
+      "get": {
+        "tags": ["Tenants"],
+        "summary": "Get tenant details",
+        "description": "Returns details of a specific tenant",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "type": "integer",
+            "required": true,
+            "description": "Tenant ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tenant retrieved successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tenant": {
+                  "$ref": "#/definitions/TenantWithSubscription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "403": {
+            "description": "Forbidden - Access denied",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "404": {
+            "description": "Tenant not found",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["Tenants"],
+        "summary": "Update tenant",
+        "description": "Updates tenant details (Admin only)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "type": "integer",
+            "required": true,
+            "description": "Tenant ID"
+          },
+          {
+            "in": "body",
+            "name": "body",
+            "description": "Tenant updates",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "example": "Updated Company Name"
+                },
+                "domain": {
+                  "type": "string",
+                  "example": "company.com"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tenant updated successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "string",
+                  "example": "Tenant updated successfully"
+                },
+                "tenant": {
+                  "$ref": "#/definitions/Tenant"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "403": {
+            "description": "Forbidden - Admin role required",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "404": {
+            "description": "Tenant not found",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/tenants/subtenant": {
+      "post": {
+        "tags": ["Tenants"],
+        "summary": "Create sub-tenant",
+        "description": "Creates a new sub-tenant (child tenant) under the current parent tenant. Only admins of parent tenants (tenants without a parent) can create sub-tenants. Sub-tenants use the parent tenant's subscription and share the parent's usage limits.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "description": "Sub-tenant creation details",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["admin_email", "admin_name", "admin_password"],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Sub-tenant name (optional, defaults to '{admin_name}'s Workspace')",
+                  "example": "Subsidiary Company",
+                  "minLength": 2,
+                  "maxLength": 100
+                },
+                "domain": {
+                  "type": "string",
+                  "description": "Sub-tenant custom domain (optional)",
+                  "example": "subsidiary.company.com",
+                  "minLength": 3,
+                  "maxLength": 255
+                },
+                "timezone": {
+                  "type": "string",
+                  "description": "Timezone for the sub-tenant (IANA timezone format, optional, defaults to 'UTC')",
+                  "example": "America/New_York",
+                  "pattern": "^[A-Za-z_]+/[A-Za-z_]+$|^UTC$"
+                },
+                "admin_email": {
+                  "type": "string",
+                  "format": "email",
+                  "description": "Email address for the sub-tenant admin user",
+                  "example": "admin@subsidiary.com"
+                },
+                "admin_name": {
+                  "type": "string",
+                  "description": "Name of the sub-tenant admin user",
+                  "example": "Jane Smith",
+                  "minLength": 2,
+                  "maxLength": 100
+                },
+                "admin_password": {
+                  "type": "string",
+                  "format": "password",
+                  "description": "Password for the sub-tenant admin user (minimum 8 characters)",
+                  "example": "SecurePassword123!",
+                  "minLength": 8
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Sub-tenant created successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Sub-tenant created successfully"
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "tenant": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "example": 123
+                        },
+                        "name": {
+                          "type": "string",
+                          "example": "Subsidiary Company"
+                        },
+                        "domain": {
+                          "type": "string",
+                          "example": "subsidiary.company.com"
+                        },
+                        "timezone": {
+                          "type": "string",
+                          "example": "America/New_York"
+                        },
+                        "parent_tenant_id": {
+                          "type": "integer",
+                          "description": "ID of the parent tenant",
+                          "example": 1
+                        }
+                      }
+                    },
+                    "admin_user": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "example": 456
+                        },
+                        "email": {
+                          "type": "string",
+                          "format": "email",
+                          "example": "admin@subsidiary.com"
+                        },
+                        "name": {
+                          "type": "string",
+                          "example": "Jane Smith"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - Validation error or admin email already exists",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "error": {
+                  "type": "string",
+                  "example": "Validation failed"
+                },
+                "details": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "example": "admin_email"
+                      },
+                      "message": {
+                        "type": "string",
+                        "example": "Must be a valid email address"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "403": {
+            "description": "Forbidden - Only admins of parent tenants can create sub-tenants, or subscription limit exceeded",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Only admins can create sub-tenants"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Parent tenant not found",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Health check",
+        "description": "Returns the health status of the API",
+        "responses": {
+          "200": {
+            "description": "Service is healthy",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "example": "ok"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plans": {
+      "post": {
+        "tags": ["Plans"],
+        "summary": "Create a new plan",
+        "description": "Creates a new subscription plan with specified features and limits",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{
+          "in": "body",
+          "name": "body",
+          "required": true,
+          "schema": {"$ref": "#/definitions/PlanCreate"}
+        }],
+        "responses": {
+          "201": {"description": "Plan created successfully", "schema": {"$ref": "#/definitions/PlanResponse"}},
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "get": {
+        "tags": ["Plans"],
+        "summary": "Get all plans",
+        "description": "Retrieves all plans with optional filters",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "is_active", "in": "query", "type": "boolean", "description": "Filter by active status"},
+          {"name": "plan_type", "in": "query", "type": "string", "enum": ["Free", "Individual", "Business"], "description": "Filter by plan type"},
+          {"name": "billing_cycle", "in": "query", "type": "string", "enum": ["Monthly", "Yearly"], "description": "Filter by billing cycle"}
+        ],
+        "responses": {
+          "200": {"description": "Plans retrieved successfully", "schema": {"type": "object", "properties": {"plans": {"type": "array", "items": {"$ref": "#/definitions/Plan"}}}}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/plans/{id}": {
+      "get": {
+        "tags": ["Plans"],
+        "summary": "Get plan by ID",
+        "description": "Retrieves a specific plan by its ID",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{"name": "id", "in": "path", "type": "integer", "required": true, "description": "Plan ID"}],
+        "responses": {
+          "200": {"description": "Plan retrieved successfully", "schema": {"$ref": "#/definitions/PlanResponse"}},
+          "404": {"description": "Plan not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "put": {
+        "tags": ["Plans"],
+        "summary": "Update plan",
+        "description": "Updates an existing plan",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "id", "in": "path", "type": "integer", "required": true, "description": "Plan ID"},
+          {"in": "body", "name": "body", "required": true, "schema": {"$ref": "#/definitions/PlanUpdate"}}
+        ],
+        "responses": {
+          "200": {"description": "Plan updated successfully", "schema": {"$ref": "#/definitions/PlanResponse"}},
+          "404": {"description": "Plan not found", "schema": {"$ref": "#/definitions/Error"}},
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "delete": {
+        "tags": ["Plans"],
+        "summary": "Delete plan (soft delete)",
+        "description": "Soft deletes a plan by setting is_active to false",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{"name": "id", "in": "path", "type": "integer", "required": true, "description": "Plan ID"}],
+        "responses": {
+          "200": {"description": "Plan deleted successfully"},
+          "404": {"description": "Plan not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+   
+    "/subscriptions/create-subscription": {
+      "post": {
+        "tags": ["Subscriptions"],
+        "summary": "Create subscription or payment order",
+        "description": "NEW FLOW: If user is trial-eligible (first-time paid user with trial_days > 0), subscription is created immediately without payment. If user is NOT trial-eligible, creates a payment order (PayPal/Cashfree/Razorpay) and returns order details for frontend to complete payment. Free plans are always created instantly. Upcoming plans: If user has an active paid plan and purchases another paid plan, the new plan will be added as an 'Upcoming' subscription that starts when the current plan ends.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{
+          "in": "body",
+          "name": "body",
+          "required": true,
+          "schema": {"$ref": "#/definitions/CreateSubscriptionRequest"}
+        }],
+        "responses": {
+          "201": {
+            "description": "Subscription created successfully (Free plan or Trial-eligible user - no payment required)",
+            "schema": {"$ref": "#/definitions/CreateSubscriptionResponse"}
+          },
+          "200": {
+            "description": "Payment order created successfully (Non-trial user - payment required)",
+            "schema": {"$ref": "#/definitions/PaymentOrderResponse"}
+          },
+          "400": {"description": "Validation error, plan not found, plan inactive, or tenant already has active subscription", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Plan not found", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error or payment order creation failed (PayPal/Cashfree/Razorpay)", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/subscriptions/capture-payment": {
+      "post": {
+        "tags": ["Subscriptions"],
+        "summary": "Capture payment and activate subscription",
+        "description": "Verifies payment status (PayPal/Cashfree/Razorpay) and creates subscription if payment is completed. This endpoint is ONLY for non-trial users who need to pay immediately. Trial-eligible users get subscriptions created directly via /create-subscription without payment. Returns success only if payment status is COMPLETED/CAPTURED. Upcoming plans: If user has an active paid plan, the new subscription will be created with status 'Upcoming' and will start when the current active plan ends.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{
+          "in": "body",
+          "name": "body",
+          "required": true,
+          "schema": {"$ref": "#/definitions/CapturePaymentRequest"}
+        }],
+        "responses": {
+          "201": {
+            "description": "Payment captured and subscription activated successfully (or added as upcoming plan)",
+            "schema": {"$ref": "#/definitions/CapturePaymentResponse"}
+          },
+          "400": {
+            "description": "Validation error, payment not completed, order already captured, or tenant already has active subscription",
+            "schema": {"$ref": "#/definitions/Error"}
+          },
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Plan not found", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error or payment capture failed (PayPal/Cashfree/Razorpay)", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/subscriptions/force-activate": {
+      "post": {
+        "tags": ["Subscriptions"],
+        "summary": "Force activate an upcoming plan",
+        "description": "Activates an upcoming plan immediately. The selected plan becomes active, and its dates are recalculated based on the activation date. If there is a current active subscription, it will be cancelled. All remaining upcoming plans' dates are adjusted to maintain the correct sequence.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{
+          "in": "body",
+          "name": "body",
+          "required": true,
+          "schema": {"$ref": "#/definitions/ForceActivatePlanRequest"}
+        }],
+        "responses": {
+          "200": {
+            "description": "Plan force activated successfully",
+            "schema": {"$ref": "#/definitions/ForceActivatePlanResponse"}
+          },
+          "400": {
+            "description": "Validation error or subscription ID is required",
+            "schema": {"$ref": "#/definitions/Error"}
+          },
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {
+            "description": "Upcoming subscription not found or already activated",
+            "schema": {"$ref": "#/definitions/Error"}
+          },
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/subscriptions/org/{orgId}": {
+      "get": {
+        "tags": ["Subscriptions"],
+        "summary": "Get active subscription for organization",
+        "description": "Retrieves the active subscription for a specific organization",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{"name": "orgId", "in": "path", "type": "integer", "required": true, "description": "Organization ID"}],
+        "responses": {
+          "200": {"description": "Subscription retrieved successfully", "schema": {"$ref": "#/definitions/SubscriptionResponse"}},
+          "404": {"description": "Active subscription not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/subscriptions/tenant/{tenant_id}/plans": {
+      "get": {
+        "tags": ["Subscriptions"],
+        "summary": "Get active and upcoming plans by tenant ID",
+        "description": "Retrieves the active plan (Active or Trial status) and all upcoming plans for a specific tenant. Returns active plan with latest usage data and all upcoming plans ordered by start date.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{"name": "tenant_id", "in": "path", "type": "integer", "required": true, "description": "Tenant ID"}],
+        "responses": {
+          "200": {
+            "description": "Active and upcoming plans retrieved successfully",
+            "schema": {"$ref": "#/definitions/ActiveAndUpcomingPlansResponse"}
+          },
+          "400": {"description": "Tenant ID is required", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/subscriptions/{id}/cancel": {
+      "put": {
+        "tags": ["Subscriptions"],
+        "summary": "Cancel subscription",
+        "description": "Cancels an active subscription",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{"name": "id", "in": "path", "type": "integer", "required": true, "description": "Subscription ID"}],
+        "responses": {
+          "200": {"description": "Subscription cancelled successfully"},
+          "404": {"description": "Subscription not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/usage/tenant/{tenantId}": {
+      "get": {
+        "tags": ["Usage"],
+        "summary": "Get current usage",
+        "description": "Retrieves current usage statistics for a tenant. Usage is tracked per tenant and includes posts, social accounts, storage, and sub-tenants.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{"name": "tenantId", "in": "path", "type": "integer", "required": true, "description": "Tenant ID"}],
+        "responses": {
+          "200": {
+            "description": "Usage retrieved successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "usage": {
+                  "type": "object",
+                  "properties": {
+                    "posts_used": {"type": "integer", "description": "Number of posts used"},
+                    "social_accounts_used": {"type": "integer", "description": "Number of social accounts used"},
+                    "storage_used_mb": {"type": "integer", "description": "Storage used in MB"},
+                    "no_of_tenant": {"type": "integer", "description": "Number of sub-tenants created"},
+                    "reset_date": {"type": "string", "format": "date-time", "description": "Date when usage was last reset"}
+                  }
+                },
+                "limits": {
+                  "type": "object",
+                  "properties": {
+                    "max_posts_per_month": {"type": "string", "description": "Maximum posts allowed per month"},
+                    "max_social_accounts": {"type": "integer", "description": "Maximum social accounts allowed"},
+                    "storage_limit_mb": {"type": "integer", "description": "Storage limit in MB"},
+                    "no_of_tenant": {"type": "integer", "description": "Maximum number of sub-tenants allowed"}
+                  }
+                },
+                "remaining": {
+                  "type": "object",
+                  "properties": {
+                    "posts_remaining": {"type": "integer", "description": "Remaining posts"},
+                    "social_accounts_remaining": {"type": "integer", "description": "Remaining social accounts"},
+                    "storage_remaining_mb": {"type": "integer", "description": "Remaining storage in MB"},
+                    "tenants_remaining": {"type": "integer", "description": "Remaining sub-tenant slots"}
+                  }
+                }
+              }
+            }
+          },
+          "403": {"description": "Access denied to this tenant", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Usage record or subscription not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/permissions": {
+      "get": {
+        "tags": ["Permissions"],
+        "summary": "List all permissions",
+        "description": "Retrieves all permissions grouped by permission groups. Returns permissions organized by their groups for easy navigation.",
+        "security": [{"BearerAuth": []}],
+        "responses": {
+          "200": {
+            "description": "Permissions retrieved successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "permissions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {"type": "integer", "description": "Permission group ID"},
+                      "code": {"type": "string", "description": "Permission group code"},
+                      "name": {"type": "string", "description": "Permission group name"},
+                      "description": {"type": "string", "description": "Permission group description"},
+                      "permissions": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {"type": "integer", "description": "Permission ID"},
+                            "code": {"type": "string", "description": "Permission code (e.g., 'users:create')"},
+                            "name": {"type": "string", "description": "Permission name"},
+                            "description": {"type": "string", "description": "Permission description"}
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Forbidden - Missing permissions:list permission", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/roles": {
+      "get": {
+        "tags": ["Roles"],
+        "summary": "List all roles",
+        "description": "Retrieves all roles available to the tenant. Includes system roles and tenant-specific roles with their associated permissions.",
+        "security": [{"BearerAuth": []}],
+        "responses": {
+          "200": {
+            "description": "Roles retrieved successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "roles": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/Role"
+                  }
+                }
+              }
+            }
+          },
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Forbidden - Missing roles:list permission", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "post": {
+        "tags": ["Roles"],
+        "summary": "Create a new role",
+        "description": "Creates a new role for the tenant with specified permissions. Cannot create roles with names matching protected system roles.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{
+          "in": "body",
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "required": ["name", "permissions"],
+            "properties": {
+              "name": {"type": "string", "example": "Content Manager", "description": "Role name"},
+              "description": {"type": "string", "example": "Manages content creation and publishing", "description": "Role description"},
+              "permissions": {
+                "type": "array",
+                "items": {"type": "string"},
+                "example": ["posts:create", "posts:update", "posts:delete"],
+                "description": "Array of permission codes to assign to the role"
+              }
+            }
+          }
+        }],
+        "responses": {
+          "201": {
+            "description": "Role created successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "message": {"type": "string", "example": "Role created successfully"},
+                "role": {"$ref": "#/definitions/Role"}
+              }
+            }
+          },
+          "400": {"description": "Validation error or role name already exists", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Forbidden - Missing roles:create permission", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/roles/{id}": {
+      "get": {
+        "tags": ["Roles"],
+        "summary": "Get role by ID",
+        "description": "Retrieves a specific role by its ID with all associated permissions.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{"name": "id", "in": "path", "type": "integer", "required": true, "description": "Role ID"}],
+        "responses": {
+          "200": {
+            "description": "Role retrieved successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "role": {"$ref": "#/definitions/Role"}
+              }
+            }
+          },
+          "404": {"description": "Role not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Forbidden - Missing roles:read permission", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "put": {
+        "tags": ["Roles"],
+        "summary": "Update role",
+        "description": "Updates a role's name, description, permissions, or active status. Cannot modify protected system roles (superAdmin, admin).",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "id", "in": "path", "type": "integer", "required": true, "description": "Role ID"},
+          {
+            "in": "body",
+            "name": "body",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "name": {"type": "string", "description": "Role name"},
+                "description": {"type": "string", "description": "Role description"},
+                "is_active": {"type": "boolean", "description": "Whether the role is active"},
+                "permissions": {
+                  "type": "array",
+                  "items": {"type": "string"},
+                  "description": "Array of permission codes to assign to the role (replaces existing permissions)"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Role updated successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "message": {"type": "string", "example": "Role updated successfully"},
+                "role": {"$ref": "#/definitions/Role"}
+              }
+            }
+          },
+          "403": {"description": "Cannot modify protected system roles", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Role not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Forbidden - Missing roles:update permission", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "delete": {
+        "tags": ["Roles"],
+        "summary": "Delete role",
+        "description": "Deletes a role. Cannot delete protected system roles (superAdmin, admin).",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{"name": "id", "in": "path", "type": "integer", "required": true, "description": "Role ID"}],
+        "responses": {
+          "200": {
+            "description": "Role deleted successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "message": {"type": "string", "example": "Role deleted successfully"}
+              }
+            }
+          },
+          "403": {"description": "Cannot delete protected system roles", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Role not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Forbidden - Missing roles:delete permission", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/roles/{id}/permissions": {
+      "post": {
+        "tags": ["Roles"],
+        "summary": "Add permissions to role",
+        "description": "Adds additional permissions to an existing role without removing existing ones.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "id", "in": "path", "type": "integer", "required": true, "description": "Role ID"},
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["permissions"],
+              "properties": {
+                "permissions": {
+                  "type": "array",
+                  "items": {"type": "string"},
+                  "example": ["posts:create", "posts:update"],
+                  "description": "Array of permission codes to add to the role"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Permissions added successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "message": {"type": "string", "example": "Permissions added successfully"},
+                "role": {"$ref": "#/definitions/Role"}
+              }
+            }
+          },
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Cannot modify protected system roles", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Role not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Forbidden - Missing roles:update permission", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "delete": {
+        "tags": ["Roles"],
+        "summary": "Revoke permissions from role",
+        "description": "Removes specified permissions from a role without affecting other permissions.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "id", "in": "path", "type": "integer", "required": true, "description": "Role ID"},
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["permissions"],
+              "properties": {
+                "permissions": {
+                  "type": "array",
+                  "items": {"type": "string"},
+                  "example": ["posts:delete"],
+                  "description": "Array of permission codes to remove from the role"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Permissions revoked successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "message": {"type": "string", "example": "Permissions revoked successfully"},
+                "role": {"$ref": "#/definitions/Role"}
+              }
+            }
+          },
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Cannot modify protected system roles", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Role not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Forbidden - Missing roles:update permission", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/user-permissions/{userId}": {
+      "get": {
+        "tags": ["User Permissions"],
+        "summary": "Get user permissions details",
+        "description": "Retrieves comprehensive permission information for a user including role permissions, direct permissions, revoked permissions, and effective permissions.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "type": "integer",
+            "required": true,
+            "description": "User ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User permissions retrieved successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "user_id": {"type": "integer", "description": "User ID"},
+                    "name": {"type": "string", "description": "User name"},
+                    "email": {"type": "string", "description": "User email"},
+                    "role": {
+                      "type": "object",
+                      "properties": {
+                        "id": {"type": "integer", "description": "Role ID"},
+                        "name": {"type": "string", "description": "Role name"},
+                        "description": {"type": "string", "description": "Role description"}
+                      }
+                    },
+                    "role_permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {"type": "string", "description": "Permission code"},
+                          "name": {"type": "string", "description": "Permission name"},
+                          "description": {"type": "string", "description": "Permission description"}
+                        }
+                      },
+                      "description": "Permissions from user's role"
+                    },
+                    "direct_permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {"type": "string", "description": "Permission code"},
+                          "name": {"type": "string", "description": "Permission name"},
+                          "description": {"type": "string", "description": "Permission description"}
+                        }
+                      },
+                      "description": "Direct permissions granted to the user"
+                    },
+                    "revoked_permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {"type": "string", "description": "Permission code"},
+                          "name": {"type": "string", "description": "Permission name"},
+                          "description": {"type": "string", "description": "Permission description"}
+                        }
+                      },
+                      "description": "Permissions revoked from the user"
+                    },
+                    "effective_permissions": {
+                      "type": "array",
+                      "items": {"type": "string"},
+                      "description": "Effective permissions (role + direct - revoked)"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {"description": "User not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Forbidden - Missing rbac:read permission", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/user-permissions/{userId}/permissions/bulk": {
+      "post": {
+        "tags": ["User Permissions"],
+        "summary": "Add multiple direct permissions to user",
+        "description": "Grants multiple direct permissions to a user in a single operation. All permissions will be added to the user's effective permissions.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "type": "integer",
+            "required": true,
+            "description": "User ID"
+          },
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["permission_codes"],
+              "properties": {
+                "permission_codes": {
+                  "type": "array",
+                  "items": {"type": "string"},
+                  "example": ["users:create", "users:update", "users:delete"],
+                  "description": "Array of permission codes to grant"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Direct permissions added successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "message": {"type": "string", "example": "Direct permissions added successfully"},
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "user_id": {"type": "integer", "description": "User ID"},
+                    "added_permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {"type": "string", "description": "Permission code"},
+                          "name": {"type": "string", "description": "Permission name"},
+                          "description": {"type": "string", "description": "Permission description"}
+                        }
+                      },
+                      "description": "List of permissions that were added"
+                    },
+                    "direct_permissions": {
+                      "type": "array",
+                      "items": {"type": "string"},
+                      "description": "List of all direct permission codes for the user"
+                    },
+                    "effective_permissions": {
+                      "type": "array",
+                      "items": {"type": "string"},
+                      "description": "List of all effective permission codes for the user"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Validation error or invalid permission codes", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "User not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Forbidden - Missing rbac:update permission", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "delete": {
+        "tags": ["User Permissions"],
+        "summary": "Revoke multiple permissions from user",
+        "description": "Revokes multiple permissions from a user in a single operation. All specified permissions will be removed from direct permissions and added to revoked permissions.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "type": "integer",
+            "required": true,
+            "description": "User ID"
+          },
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["permission_codes"],
+              "properties": {
+                "permission_codes": {
+                  "type": "array",
+                  "items": {"type": "string"},
+                  "example": ["users:delete", "users:invite"],
+                  "description": "Array of permission codes to revoke"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Permissions revoked successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "message": {"type": "string", "example": "Permissions revoked successfully"},
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "user_id": {"type": "integer", "description": "User ID"},
+                    "revoked_permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {"type": "string", "description": "Permission code"},
+                          "name": {"type": "string", "description": "Permission name"},
+                          "description": {"type": "string", "description": "Permission description"}
+                        }
+                      },
+                      "description": "List of permissions that were revoked"
+                    },
+                    "revoked_permissions_list": {
+                      "type": "array",
+                      "items": {"type": "string"},
+                      "description": "List of all revoked permission codes for the user"
+                    },
+                    "effective_permissions": {
+                      "type": "array",
+                      "items": {"type": "string"},
+                      "description": "List of all effective permission codes for the user"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Validation error or invalid permission codes", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "User not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Forbidden - Missing rbac:update permission", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/invitations": {
+      "post": {
+        "tags": ["Invitations"],
+        "summary": "Send invitation to team member",
+        "description": "Sends an invitation to a new team member. Creates a user account (without password) and sends an email with a password reset link. The user must set their password via the reset link before they can log in.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{
+          "in": "body",
+          "name": "body",
+          "description": "Invitation details",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "required": ["email", "roleId"],
+            "properties": {
+              "email": {
+                "type": "string",
+                "format": "email",
+                "example": "newuser@example.com",
+                "description": "Email address of the user to invite"
+              },
+              "roleId": {
+                "type": "integer",
+                "example": 2,
+                "description": "Role ID to assign to the invited user"
+              },
+              "name": {
+                "type": "string",
+                "example": "John Doe",
+                "description": "Optional name for the user (defaults to email prefix if not provided)"
+              }
+            }
+          }
+        }],
+        "responses": {
+          "201": {
+            "description": "Invitation sent successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "message": {"type": "string", "example": "Invitation sent successfully"},
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "invitation": {
+                      "type": "object",
+                      "properties": {
+                        "id": {"type": "integer", "example": 1},
+                        "email": {"type": "string", "format": "email", "example": "newuser@example.com"},
+                        "expires_at": {"type": "string", "format": "date-time"},
+                        "status": {"type": "string", "enum": ["pending", "accepted", "expired"], "example": "pending"}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "User already exists in tenant or invitation already sent",
+            "schema": {"$ref": "#/definitions/Error"}
+          },
+          "404": {
+            "description": "Role not found",
+            "schema": {"$ref": "#/definitions/Error"}
+          },
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Forbidden - Missing invitation create permission", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "get": {
+        "tags": ["Invitations"],
+        "summary": "List all invitations for tenant",
+        "description": "Retrieves all invitations for the authenticated user's tenant",
+        "security": [{"BearerAuth": []}],
+        "responses": {
+          "200": {
+            "description": "Invitations retrieved successfully",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {"type": "integer"},
+                  "email": {"type": "string", "format": "email"},
+                  "status": {"type": "string", "enum": ["pending", "accepted", "expired"]},
+                  "expires_at": {"type": "string", "format": "date-time"},
+                  "created_at": {"type": "string", "format": "date-time"},
+                  "Role": {
+                    "type": "object",
+                    "properties": {
+                      "id": {"type": "integer"},
+                      "name": {"type": "string"}
+                    }
+                  },
+                  "inviter": {
+                    "type": "object",
+                    "properties": {
+                      "id": {"type": "integer"},
+                      "name": {"type": "string"},
+                      "email": {"type": "string", "format": "email"}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Forbidden - Missing invitation read permission", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/invitations/{id}/resend": {
+      "post": {
+        "tags": ["Invitations"],
+        "summary": "Resend invitation",
+        "description": "Resends an invitation email with a new password reset link. Generates a new password reset token and sends the invitation email again.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{
+          "name": "id",
+          "in": "path",
+          "type": "integer",
+          "required": true,
+          "description": "Invitation ID"
+        }],
+        "responses": {
+          "200": {
+            "description": "Invitation resent successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "message": {"type": "string", "example": "Invitation resent successfully"},
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "invitation": {
+                      "type": "object",
+                      "properties": {
+                        "id": {"type": "integer"},
+                        "email": {"type": "string", "format": "email"},
+                        "expires_at": {"type": "string", "format": "date-time"},
+                        "status": {"type": "string", "enum": ["pending", "accepted", "expired"]}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cannot resend non-pending invitation",
+            "schema": {"$ref": "#/definitions/Error"}
+          },
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Forbidden - Missing invitation resend permission", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Invitation not found", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/invitations/{id}": {
+      "delete": {
+        "tags": ["Invitations"],
+        "summary": "Cancel invitation",
+        "description": "Cancels and deletes a pending invitation",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{
+          "name": "id",
+          "in": "path",
+          "type": "integer",
+          "required": true,
+          "description": "Invitation ID"
+        }],
+        "responses": {
+          "200": {
+            "description": "Invitation cancelled successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "message": {"type": "string", "example": "Invitation cancelled successfully"}
+              }
+            }
+          },
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {"description": "Forbidden - Missing invitation delete permission", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Invitation not found", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    }
+  },
+  "definitions": {
+    "User": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "User unique identifier (auto-increment)"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address"
+        },
+        "name": {
+          "type": "string",
+          "description": "User full name"
+        },
+        "phone_number": {
+          "type": "string",
+          "description": "User phone number (optional)"
+        },
+        "profile_image": {
+          "type": "string",
+          "description": "URL to user profile image (optional)"
+        },
+        "tenant_id": {
+          "type": "integer",
+          "description": "Tenant ID the user belongs to"
+        },
+        "role_id": {
+          "type": "integer",
+          "description": "Role ID assigned to the user"
+        },
+        "permissions": {
+          "type": "object",
+          "description": "User-specific permissions"
+        },
+        "is_active": {
+          "type": "boolean",
+          "description": "Whether the user account is active"
+        },
+        "twofa_enabled": {
+          "type": "boolean",
+          "description": "Whether 2FA is enabled (email-based OTP)"
+        },
+        "google_id": {
+          "type": "string",
+          "description": "Google OAuth ID (if user signed up with Google)"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "User creation timestamp"
+        }
+      }
+    },
+    "UserProfile": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "email": {
+          "type": "string",
+          "format": "email"
+        },
+        "name": {
+          "type": "string"
+        },
+        "phone_number": {
+          "type": "string"
+        },
+        "tenant_id": {
+          "type": "integer"
+        },
+        "role_id": {
+          "type": "integer"
+        },
+        "Role": {
+          "$ref": "#/definitions/Role"
+        },
+        "Tenant": {
+          "$ref": "#/definitions/Tenant"
+        }
+      }
+    },
+    "Tenant": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Tenant unique identifier (auto-increment)"
+        },
+        "name": {
+          "type": "string",
+          "description": "Tenant name"
+        },
+        "domain": {
+          "type": "string",
+          "description": "Tenant custom domain"
+        },
+        "created_by": {
+          "type": "integer",
+          "description": "User ID who created the tenant"
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "basic", "premium", "enterprise"],
+          "description": "Subscription plan"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive", "suspended"],
+          "description": "Tenant status"
+        },
+        "logo": {
+          "type": "string",
+          "description": "URL to tenant logo (optional)"
+        },
+        "timezone": {
+          "type": "string",
+          "description": "Timezone for the tenant (IANA timezone format, e.g., UTC, America/New_York, Europe/London)",
+          "example": "UTC",
+          "default": "UTC"
+        },
+        "parent_tenant_id": {
+          "type": "integer",
+          "description": "Parent tenant ID for hierarchical tenant structure (null for parent tenants)",
+          "example": null
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Tenant creation timestamp"
+        }
+      }
+    },
+    "TenantWithSubscription": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Tenant"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Subscription": {
+              "$ref": "#/definitions/Subscription"
+            }
+          }
+        }
+      ]
+    },
+    "Role": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Role unique identifier (auto-increment)"
+        },
+        "name": {
+          "type": "string",
+          "description": "Role name",
+          "example": "admin"
+        },
+        "description": {
+          "type": "string",
+          "description": "Role description",
+          "example": "Tenant administrator with elevated privileges"
+        },
+        "tenant_id": {
+          "type": "integer",
+          "description": "Tenant ID (null for system roles)",
+          "example": null
+        },
+        "is_system_role": {
+          "type": "boolean",
+          "description": "Whether this is a system role",
+          "example": true
+        },
+        "is_active": {
+          "type": "boolean",
+          "description": "Whether the role is active",
+          "example": true
+        },
+        "Permissions": {
+          "type": "array",
+          "description": "Array of permissions assigned to this role",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {"type": "integer", "description": "Permission ID"},
+              "code": {"type": "string", "description": "Permission code (e.g., 'users:create')"},
+              "name": {"type": "string", "description": "Permission name"},
+              "description": {"type": "string", "description": "Permission description"},
+              "group_id": {"type": "integer", "description": "Permission group ID"}
+            }
+          }
+        },
+        "permissions": {
+          "type": "object",
+          "description": "Role permissions object (legacy format)"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Role creation timestamp"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Role last update timestamp"
+        }
+      }
+    },
+    "RoleCreate": {
+      "type": "object",
+      "required": ["name", "permissions"],
+      "properties": {
+        "name": {"type": "string", "example": "Content Manager", "description": "Role name"},
+        "description": {"type": "string", "example": "Manages content creation and publishing", "description": "Role description"},
+        "permissions": {
+          "type": "array",
+          "items": {"type": "string"},
+          "example": ["posts:create", "posts:update", "posts:delete"],
+          "description": "Array of permission codes to assign to the role"
+        }
+      }
+    },
+    "RoleUpdate": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "description": "Role name"},
+        "description": {"type": "string", "description": "Role description"},
+        "is_active": {"type": "boolean", "description": "Whether the role is active"},
+        "permissions": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Array of permission codes to assign to the role (replaces existing permissions)"
+        }
+      }
+    },
+    "RolePermissionsRequest": {
+      "type": "object",
+      "required": ["permissions"],
+      "properties": {
+        "permissions": {
+          "type": "array",
+          "items": {"type": "string"},
+          "example": ["posts:create", "posts:update"],
+          "description": "Array of permission codes"
+        }
+      }
+    },
+    "PermissionGroup": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "integer", "description": "Permission group ID"},
+        "code": {"type": "string", "description": "Permission group code", "example": "users"},
+        "name": {"type": "string", "description": "Permission group name", "example": "Users"},
+        "description": {"type": "string", "description": "Permission group description"},
+        "is_system": {"type": "boolean", "description": "Whether this is a system permission group"}
+      }
+    },
+    "Permission": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "integer", "description": "Permission ID"},
+        "code": {"type": "string", "description": "Permission code (e.g., 'users:create')", "example": "users:create"},
+        "name": {"type": "string", "description": "Permission name", "example": "Create Users"},
+        "description": {"type": "string", "description": "Permission description"},
+        "group_id": {"type": "integer", "description": "Permission group ID"},
+        "is_active": {
+          "type": "boolean",
+          "description": "Whether the permission is active"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Permission creation timestamp"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Permission last update timestamp"
+        }
+      }
+    },
+    "Subscription": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "integer", "description": "Subscription unique identifier (auto-increment)"},
+        "tenant_id": {"type": "integer", "description": "Associated tenant ID"},
+        "plan_id": {"type": "integer", "description": "Reference to plan (may be null if plan was deleted)"},
+        "plan_name": {"type": "string", "description": "Plan name snapshot at subscription time"},
+        "plan_type": {"type": "string", "enum": ["Free", "Paid", "Custom"], "description": "Plan type snapshot"},
+        "price": {"type": "number", "format": "decimal", "description": "Price snapshot at subscription time"},
+        "currency": {"type": "string", "description": "Currency code (ISO 4217 format, e.g., USD, EUR, GBP, INR)", "example": "USD"},
+        "billing_cycle": {"type": "string", "enum": ["Monthly", "Yearly"], "description": "Billing cycle"},
+        "trial_days": {"type": "integer", "description": "Trial days snapshot"},
+        "max_social_accounts": {"type": "integer", "description": "Max social accounts limit"},
+        "max_posts_per_month": {"type": "string", "description": "Max posts per month limit"},
+        "no_of_tenant": {"type": "integer", "description": "Tenant limit snapshot for this subscription (number of tenants allowed)"},
+        "supported_channels": {"type": "array", "items": {"type": "string"}, "description": "Supported social media channels"},
+        "storage_limit_mb": {"type": "integer", "description": "Storage limit in MB"},
+        "enable_ai_features": {"type": "boolean", "description": "AI features enabled"},
+        "enable_approval_workflow": {"type": "boolean", "description": "Approval workflow enabled"},
+        "enable_advanced_analytics": {"type": "boolean", "description": "Advanced analytics enabled"},
+        "enable_inbox": {"type": "boolean", "description": "Inbox feature enabled"},
+        "enable_review_management": {"type": "boolean", "description": "Review management enabled"},
+        "custom_domain_support": {"type": "boolean", "description": "Custom domain support enabled"},
+        "start_date": {"type": "string", "format": "date", "description": "Subscription start date"},
+        "end_date": {"type": "string", "format": "date", "description": "Subscription end date"},
+        "renewal_date": {"type": "string", "format": "date", "description": "Next renewal date"},
+        "status": {"type": "string", "enum": ["Active", "Trial", "Expired", "Cancelled", "Upcoming"], "description": "Subscription status"},
+        "auto_renew": {"type": "boolean", "description": "Auto-renewal enabled"},
+        "payment_gateway": {"type": "string", "enum": ["Stripe", "Razorpay", "PayPal"], "description": "Payment gateway"},
+        "transaction_id": {"type": "string", "description": "Payment transaction ID"},
+        "plan": {"type": "string", "description": "Legacy plan name"},
+        "provider": {"type": "string", "enum": ["stripe", "paypal", "manual"], "description": "Legacy payment provider"},
+        "trial_end_date": {"type": "string", "format": "date-time", "description": "Trial period end date"}
+      }
+    },
+    "Plan": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "integer", "description": "Plan unique identifier"},
+        "plan_name": {"type": "string", "description": "Plan name"},
+        "plan_type": {"type": "string", "enum": ["Free", "Individual", "Business"], "description": "Plan type"},
+        "description": {"type": "string", "description": "Plan description"},
+        "price": {"type": "number", "format": "decimal", "description": "Plan price"},
+        "currency": {"type": "string", "description": "Currency code (ISO 4217 format, e.g., USD, EUR, GBP, INR)", "example": "USD"},
+        "billing_cycle": {"type": "string", "enum": ["Monthly", "Yearly"], "description": "Billing cycle"},
+        "trial_days": {"type": "integer", "description": "Number of trial days"},
+        "max_social_accounts": {"type": "integer", "description": "Maximum social accounts allowed"},
+        "max_posts_per_month": {"type": "string", "description": "Maximum posts per month"},
+        "no_of_tenant": {"type": "integer", "description": "Number of tenants included in the plan", "example": 1},
+        "supported_channels": {"type": "array", "items": {"type": "string"}, "description": "Supported social media channels"},
+        "storage_limit_mb": {"type": "integer", "description": "Storage limit in MB"},
+        "enable_ai_features": {"type": "boolean", "description": "AI features enabled"},
+        "enable_approval_workflow": {"type": "boolean", "description": "Approval workflow enabled"},
+        "enable_advanced_analytics": {"type": "boolean", "description": "Advanced analytics enabled"},
+        "enable_inbox": {"type": "boolean", "description": "Inbox feature enabled"},
+        "enable_review_management": {"type": "boolean", "description": "Review management enabled"},
+        "custom_domain_support": {"type": "boolean", "description": "Custom domain support enabled"},
+        "is_active": {"type": "boolean", "description": "Whether plan is active"},
+        "created_at": {"type": "string", "format": "date-time", "description": "Creation timestamp"},
+        "updated_at": {"type": "string", "format": "date-time", "description": "Last update timestamp"}
+      }
+    },
+    "PlanUsage": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "integer", "description": "Usage record unique identifier"},
+        "tenant_id": {"type": "integer", "description": "Associated tenant ID"},
+        "posts_used": {"type": "string", "description": "Number of posts used"},
+        "social_accounts_used": {"type": "integer", "description": "Number of social accounts used"},
+        "storage_used_mb": {"type": "integer", "description": "Storage used in MB"},
+        "no_of_tenant": {"type": "integer", "description": "Number of tenants currently consuming seats"},
+        "reset_date": {"type": "string", "format": "date", "description": "Date when usage was last reset"},
+        "created_at": {"type": "string", "format": "date-time", "description": "Creation timestamp"},
+        "updated_at": {"type": "string", "format": "date-time", "description": "Last update timestamp"}
+      }
+    },
+    "PlanCreate": {
+      "type": "object",
+      "required": ["plan_name", "plan_type"],
+      "properties": {
+        "plan_name": {"type": "string", "example": "Pro Plan"},
+        "plan_type": {"type": "string", "enum": ["Free", "Individual", "Business"], "example": "Individual"},
+        "description": {"type": "string", "example": "Professional plan with advanced features"},
+        "price": {"type": "number", "format": "decimal", "example": 99.99},
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$", "example": "USD", "description": "Currency code (ISO 4217 format, e.g., USD, EUR, GBP, INR)"},
+        "billing_cycle": {"type": "string", "enum": ["Monthly", "Yearly"], "example": "Monthly"},
+        "trial_days": {"type": "integer", "example": 14},
+        "max_social_accounts": {"type": "integer", "example": 20},
+        "max_posts_per_month": {"type": "string", "example": "unlimited"},
+        "no_of_tenant": {"type": "integer", "example": 1, "description": "Number of tenants included in the plan"},
+        "supported_channels": {"type": "array", "items": {"type": "string"}, "example": ["facebook", "twitter", "instagram"]},
+        "storage_limit_mb": {"type": "integer", "example": 5000},
+        "enable_ai_features": {"type": "boolean", "example": true},
+        "enable_approval_workflow": {"type": "boolean", "example": true},
+        "enable_advanced_analytics": {"type": "boolean", "example": true},
+        "enable_inbox": {"type": "boolean", "example": true},
+        "enable_review_management": {"type": "boolean", "example": false},
+        "custom_domain_support": {"type": "boolean", "example": false}
+      }
+    },
+    "PlanUpdate": {
+      "type": "object",
+      "properties": {
+        "plan_name": {"type": "string"},
+        "plan_type": {"type": "string", "enum": ["Free", "Paid", "Custom"]},
+        "description": {"type": "string"},
+        "price": {"type": "number", "format": "decimal"},
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$", "example": "USD", "description": "Currency code (ISO 4217 format)"},
+        "billing_cycle": {"type": "string", "enum": ["Monthly", "Yearly"]},
+        "trial_days": {"type": "integer"},
+        "max_social_accounts": {"type": "integer"},
+        "max_posts_per_month": {"type": "string"},
+        "no_of_tenant": {"type": "integer"},
+        "supported_channels": {"type": "array", "items": {"type": "string"}},
+        "storage_limit_mb": {"type": "integer"},
+        "enable_ai_features": {"type": "boolean"},
+        "enable_approval_workflow": {"type": "boolean"},
+        "enable_advanced_analytics": {"type": "boolean"},
+        "enable_inbox": {"type": "boolean"},
+        "enable_review_management": {"type": "boolean"},
+        "custom_domain_support": {"type": "boolean"},
+        "is_active": {"type": "boolean"}
+      }
+    },
+    "PlanResponse": {
+      "type": "object",
+      "properties": {
+        "message": {"type": "string"},
+        "plan": {"$ref": "#/definitions/Plan"}
+      }
+    },
+    "SubscribeRequest": {
+      "type": "object",
+      "required": ["plan_id"],
+      "description": "⚠️ DEPRECATED: Use CreateSubscriptionRequest with /create-subscription endpoint instead",
+      "properties": {
+        "plan_id": {"type": "integer", "description": "Plan ID to subscribe to"},
+        "tenant_id": {"type": "integer", "description": "Tenant ID (optional, uses authenticated user's tenant)"},
+        "payment_gateway": {
+          "type": "string",
+          "enum": ["PayPal"],
+          "description": "Payment gateway (DEPRECATED - only PayPal supported, use provider in /create-subscription instead)"
+        },
+        "transaction_id": {
+          "type": "string",
+          "description": "Payment transaction ID (DEPRECATED - manual payment only)"
+        }
+      }
+    },
+    "CreateSubscriptionRequest": {
+      "type": "object",
+      "required": ["plan_id"],
+      "properties": {
+        "plan_id": {"type": "integer", "description": "Plan ID to subscribe to"},
+        "tenant_id": {"type": "integer", "description": "Tenant ID (optional, uses authenticated user's tenant from token)"},
+        "provider": {
+          "type": "string",
+          "enum": ["paypal", "cashfree", "razorpay"],
+          "description": "Payment provider (required for paid plans, optional for free/trial plans)"
+        }
+      }
+    },
+    "CreateSubscriptionResponse": {
+      "type": "object",
+      "properties": {
+        "success": {"type": "boolean", "example": true},
+        "message": {"type": "string", "example": "Free subscription created successfully"},
+        "subscription": {"$ref": "#/definitions/Subscription"},
+        "previous_subscription": {
+          "type": "object",
+          "description": "Previous subscription that was cancelled (if any)",
+          "properties": {
+            "id": {"type": "integer"},
+            "plan_name": {"type": "string"},
+            "status": {"type": "string", "enum": ["Cancelled"]}
+          }
+        },
+        "has_trial": {
+          "type": "boolean",
+          "description": "Whether subscription includes trial period (for trial-eligible users)",
+          "example": true
+        },
+        "trial_days": {
+          "type": "integer",
+          "description": "Number of trial days",
+          "example": 14
+        },
+        "trial_end_date": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Trial end date (ISO 8601)"
+        },
+        "payment_required": {
+          "type": "boolean",
+          "description": "Whether payment is required (false for free/trial plans)",
+          "example": false
+        },
+        "cancelled_free_plan": {
+          "type": "object",
+          "description": "Cancelled free plan details (if user had free plan before trial)",
+          "properties": {
+            "id": {"type": "integer"},
+            "plan_name": {"type": "string"},
+            "plan_type": {"type": "string"}
+          }
+        },
+        "note": {
+          "type": "string",
+          "description": "Additional information about the subscription",
+          "example": "Trial subscription activated. Payment will be required after trial ends."
+        }
+      }
+    },
+    "PaymentOrderResponse": {
+      "type": "object",
+      "description": "Response when payment order is created (for non-trial users)",
+      "properties": {
+        "success": {"type": "boolean", "example": true},
+        "provider": {
+          "type": "string",
+          "enum": ["paypal", "cashfree", "razorpay"],
+          "description": "Payment provider used"
+        },
+        "message": {"type": "string", "example": "PayPal order created successfully. Complete payment to activate your subscription."},
+        "order_id": {"type": "string", "description": "Payment order ID from provider", "example": "5O190127TN364715T"},
+        "plan_id": {"type": "integer", "description": "Plan ID"},
+        "plan_name": {"type": "string", "description": "Plan name"},
+        "amount": {"type": "string", "description": "Order amount", "example": "29.99"},
+        "currency": {"type": "string", "description": "Currency code", "example": "USD"},
+        "will_be_upcoming": {
+          "type": "boolean",
+          "description": "Whether this will be added as upcoming plan",
+          "example": false
+        },
+        "payment_mode": {
+          "type": "string",
+          "enum": ["Immediate"],
+          "description": "Payment mode (always Immediate for non-trial users)",
+          "example": "Immediate"
+        },
+        "payment_required": {
+          "type": "boolean",
+          "description": "Whether payment is required",
+          "example": true
+        },
+        "approval_url": {
+          "type": "string",
+          "format": "uri",
+          "description": "PayPal approval URL (PayPal only)",
+          "example": "https://www.sandbox.paypal.com/checkoutnow?token=..."
+        },
+        "payment_session_id": {
+          "type": "string",
+          "description": "Cashfree payment session ID (Cashfree only)",
+          "example": "session_abc123"
+        },
+        "payment_link": {
+          "type": "string",
+          "format": "uri",
+          "description": "Cashfree payment link (Cashfree only)",
+          "example": "https://payments.cashfree.com/order/#session_abc123"
+        },
+        "razorpay_key": {
+          "type": "string",
+          "description": "Razorpay public key (Razorpay only)",
+          "example": "rzp_test_xxxxx"
+        },
+        "allowed_payment_methods": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Allowed payment methods (Cashfree only)",
+          "example": ["card", "upi", "netbanking", "wallet", "paylater"]
+        }
+      }
+    },
+    "PayPalOrderResponse": {
+      "type": "object",
+      "deprecated": true,
+      "description": "Deprecated - use PaymentOrderResponse instead",
+      "properties": {
+        "success": {"type": "boolean", "example": true},
+        "message": {"type": "string", "example": "PayPal order created successfully"},
+        "order_id": {"type": "string", "description": "PayPal order ID to use for payment completion", "example": "5O190127TN364715T"},
+        "plan_id": {"type": "integer", "description": "Plan ID"},
+        "plan_name": {"type": "string", "description": "Plan name"},
+        "amount": {"type": "number", "format": "decimal", "description": "Order amount"},
+        "currency": {"type": "string", "description": "Currency code", "example": "USD"},
+        "approval_url": {"type": "string", "format": "uri", "description": "PayPal approval URL for redirect"},
+        "will_be_upcoming": {"type": "boolean", "description": "Whether this plan will be added as an upcoming plan (if user has active paid plan)", "example": false}
+      }
+    },
+    "CapturePaymentRequest": {
+      "type": "object",
+      "required": ["order_id", "plan_id"],
+      "properties": {
+        "order_id": {
+          "type": "string",
+          "description": "Payment order ID from create-subscription response (PayPal/Cashfree/Razorpay)",
+          "example": "5O190127TN364715T"
+        },
+        "plan_id": {
+          "type": "integer",
+          "description": "Plan ID that was used to create the order"
+        },
+        "tenant_id": {
+          "type": "integer",
+          "description": "Tenant ID (optional, uses authenticated user's tenant from token)"
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["paypal", "cashfree", "razorpay"],
+          "description": "Payment provider used (required for Razorpay, optional for others)"
+        },
+        "razorpay_payment_id": {
+          "type": "string",
+          "description": "Razorpay payment ID from checkout response (required for Razorpay)",
+          "example": "pay_abc123xyz"
+        }
+      }
+    },
+    "CapturePaymentResponse": {
+      "type": "object",
+      "properties": {
+        "success": {"type": "boolean", "example": true},
+        "provider": {
+          "type": "string",
+          "enum": ["paypal", "cashfree", "razorpay"],
+          "description": "Payment provider used",
+          "example": "paypal"
+        },
+        "message": {
+          "type": "string",
+          "example": "Payment captured and subscription activated successfully"
+        },
+        "subscription": {"$ref": "#/definitions/Subscription"},
+        "is_upcoming": {
+          "type": "boolean",
+          "description": "Whether the subscription was created as an upcoming plan",
+          "example": false
+        },
+        "has_trial": {
+          "type": "boolean",
+          "description": "Whether the subscription includes a trial period (always false for paid subscriptions)",
+          "example": false
+        },
+        "payment_mode": {
+          "type": "string",
+          "enum": ["Immediate"],
+          "description": "Payment mode (always Immediate)",
+          "example": "Immediate"
+        },
+        "cancelled_free_plan": {
+          "type": "object",
+          "description": "Cancelled free plan details (if user had free plan before)",
+          "properties": {
+            "id": {"type": "integer"},
+            "plan_name": {"type": "string"},
+            "plan_type": {"type": "string"}
+          }
+        },
+        "payment_details": {
+          "type": "object",
+          "properties": {
+            "order_id": {
+              "type": "string",
+              "description": "Payment order ID",
+              "example": "5O190127TN364715T"
+            },
+            "transaction_id": {
+              "type": "string",
+              "description": "Payment transaction ID from provider",
+              "example": "4BZ12345678901234"
+            },
+            "amount": {
+              "type": "string",
+              "description": "Captured amount",
+              "example": "29.99"
+            },
+            "currency": {
+              "type": "string",
+              "description": "Currency code",
+              "example": "USD"
+            },
+            "payer_email": {
+              "type": "string",
+              "format": "email",
+              "description": "Payer email address (PayPal only)"
+            },
+            "payer_name": {
+              "type": "string",
+              "description": "Payer full name (PayPal only)"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["Captured"],
+              "description": "Payment status",
+              "example": "Captured"
+            }
+          }
+        }
+      }
+    },
+    "ForceActivatePlanRequest": {
+      "type": "object",
+      "required": ["subscription_id"],
+      "properties": {
+        "subscription_id": {"type": "integer", "description": "ID of the upcoming subscription to activate", "example": 123},
+        "tenant_id": {"type": "integer", "description": "Tenant ID (optional, uses authenticated user's tenant from token)"}
+      }
+    },
+    "ForceActivatePlanResponse": {
+      "type": "object",
+      "properties": {
+        "success": {"type": "boolean", "example": true},
+        "message": {"type": "string", "example": "Plan force activated successfully"},
+        "subscription": {"$ref": "#/definitions/Subscription"},
+        "previous_subscription": {
+          "type": "object",
+          "description": "Previous active subscription that was cancelled (if any)",
+          "properties": {
+            "id": {"type": "integer"},
+            "plan_name": {"type": "string"},
+            "status": {"type": "string", "enum": ["Cancelled"]}
+          }
+        },
+        "adjusted_upcoming_count": {"type": "integer", "description": "Number of remaining upcoming plans that had their dates adjusted", "example": 2}
+      }
+    },
+    "RenewRequest": {
+      "type": "object",
+      "description": "Request body for renewing or upgrading a subscription. Note: This endpoint is for manual renewals only. For payment provider integrations, use /create-subscription and /capture-payment endpoints.",
+      "properties": {
+        "plan_id": {
+          "type": "integer",
+          "description": "New plan ID for upgrade (optional - if not provided, renews current plan)"
+        },
+        "payment_gateway": {
+          "type": "string",
+          "enum": ["PayPal"],
+          "description": "Payment gateway (optional - for manual payment tracking only, not used for actual payment processing)"
+        },
+        "transaction_id": {
+          "type": "string",
+          "description": "Payment transaction ID (optional - for manual payment tracking)"
+        }
+      }
+    },
+    "SubscriptionResponse": {
+      "type": "object",
+      "properties": {
+        "message": {"type": "string"},
+        "subscription": {"$ref": "#/definitions/Subscription"}
+      }
+    },
+    "ActiveAndUpcomingPlansResponse": {
+      "type": "object",
+      "properties": {
+        "success": {"type": "boolean", "example": true},
+        "data": {
+          "type": "object",
+          "properties": {
+            "active_plan": {
+              "oneOf": [
+                {"$ref": "#/definitions/Subscription"},
+                {"type": "null"}
+              ],
+              "description": "Active or Trial subscription (null if no active plan)"
+            },
+            "upcoming_plans": {
+              "type": "array",
+              "items": {"$ref": "#/definitions/Subscription"},
+              "description": "List of upcoming subscriptions ordered by start date"
+            },
+            "has_active_plan": {"type": "boolean", "description": "Whether tenant has an active plan", "example": true},
+            "upcoming_count": {"type": "integer", "description": "Number of upcoming plans", "example": 2}
+          }
+        }
+      }
+    },
+    "UsageUpdate": {
+      "type": "object",
+      "properties": {
+        "posts_used": {"type": "integer"},
+        "social_accounts_used": {"type": "integer"},
+        "storage_used_mb": {"type": "integer"},
+        "no_of_tenant": {"type": "integer"}
+      }
+    },
+    "UsageIncrement": {
+      "type": "object",
+      "properties": {
+        "posts_increment": {"type": "integer", "default": 0},
+        "social_accounts_increment": {"type": "integer", "default": 0},
+        "storage_mb_increment": {"type": "integer", "default": 0},
+        "no_of_tenant_increment": {"type": "integer", "default": 0}
+      }
+    },
+    "UsageResponse": {
+      "type": "object",
+      "properties": {
+        "message": {"type": "string"},
+        "usage": {
+          "type": "object",
+          "properties": {
+            "posts_used": {"type": "integer"},
+            "social_accounts_used": {"type": "integer"},
+            "storage_used_mb": {"type": "integer"},
+            "no_of_tenant": {"type": "integer"},
+            "reset_date": {"type": "string", "format": "date"}
+          }
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "max_posts_per_month": {"type": "string"},
+            "max_social_accounts": {"type": "integer"},
+            "storage_limit_mb": {"type": "integer"},
+            "no_of_tenant": {"type": "integer"}
+          }
+        },
+        "remaining": {
+          "type": "object",
+          "properties": {
+            "posts_remaining": {"type": "integer"},
+            "social_accounts_remaining": {"type": "integer"},
+            "storage_remaining_mb": {"type": "integer"},
+            "tenants_remaining": {"type": "integer"}
+          }
+        }
+      }
+    },
+    "TokenResponse": {
+      "type": "object",
+      "properties": {
+        "access_token": {
+          "type": "string",
+          "description": "JWT access token (15 minutes validity)"
+        },
+        "refresh_token": {
+          "type": "string",
+          "description": "JWT refresh token (7 days validity)"
+        }
+      }
+    },
+    "Error": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string",
+          "description": "Error message"
+        },
+        "stack": {
+          "type": "string",
+          "description": "Error stack trace (development only)"
+        }
+      }
+    }
+  }
+}
+

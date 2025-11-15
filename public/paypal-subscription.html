@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>PayPal Payment Test</title>
+  <script src="https://www.paypal.com/sdk/js?client-id=ATjpM4DN5UqGVLiKRTJ5f1CnBfBLgm-1YelpkBaPpAECbi1SOR_ZfpCApcPrnv4UtcCAUpL2s6Ibz4zm&currency=USD"></script>
+</head>
+<body>
+  <h2>PayPal Payment Test</h2>
+
+  <button id="createOrderBtn">Create Order</button>
+  <div id="approvalLinkContainer"></div>
+  <button id="captureBtn" style="display:none;">Capture Payment</button>
+
+  <pre id="log" style="background:#eee;padding:10px;"></pre>
+
+  <script>
+    const TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6NiwiZW1haWwiOiJrYWlsYXNoLm1ld2FkYUBnb3VuaWNyZXcuY29tIiwidGVuYW50X2lkIjo3LCJyb2xlX2lkIjoxMiwidHdvZmFfZW5hYmxlZCI6ZmFsc2UsInJvbGUiOiJhZG1pbiIsInBlcm1pc3Npb25zIjpbInVzZXJzOmNyZWF0ZSIsInVzZXJzOnJlYWQiLCJ1c2Vyczp1cGRhdGUiLCJ1c2VyczpkZWxldGUiLCJ1c2VyczpsaXN0IiwidXNlcnM6aW52aXRlIiwicm9sZXM6Y3JlYXRlIiwicm9sZXM6cmVhZCIsInJvbGVzOnVwZGF0ZSIsInJvbGVzOmRlbGV0ZSIsInJvbGVzOmxpc3QiLCJyb2xlczphc3NpZ24iLCJwZXJtaXNzaW9uczpsaXN0IiwicGVybWlzc2lvbnM6cmVhZCIsInBlcm1pc3Npb25zOnN5bmMiLCJ0ZW5hbnRzOnJlYWQiLCJ0ZW5hbnRzOnVwZGF0ZSIsInRlbmFudHM6c3VzcGVuZCIsInRlbmFudHM6YWN0aXZhdGUiLCJzdWJzY3JpcHRpb25zOnJlYWQiLCJzdWJzY3JpcHRpb25zOnVwZGF0ZSIsInN1YnNjcmlwdGlvbnM6bWFuYWdlIiwiYmlsbGluZzpyZWFkIiwiYmlsbGluZzptYW5hZ2UiLCJpbnZpdGF0aW9uczpjcmVhdGUiLCJpbnZpdGF0aW9uczpyZWFkIiwiaW52aXRhdGlvbnM6dXBkYXRlIiwiaW52aXRhdGlvbnM6ZGVsZXRlIiwiaW52aXRhdGlvbnM6cmVzZW5kIiwiYXVkaXRfbG9nczpyZWFkIiwiYXVkaXRfbG9nczpleHBvcnQiLCJzZXR0aW5nczpyZWFkIiwic2V0dGluZ3M6dXBkYXRlIiwicmJhYzpyZWFkIiwicmJhYzp1cGRhdGUiLCJmaWxlczp1cGxvYWQiLCJmaWxlczpkZWxldGUiLCJyZXBvcnRzOnJlYWQiLCJyZXBvcnRzOmV4cG9ydCIsIm1lOnJlYWQiLCJtZTp1cGRhdGUiLCJzeXN0ZW06bW9uaXRvciIsInN1YnNjcmlwdGlvbnM6Y3JlYXRlIl0sImlhdCI6MTc2MjMzODgwNSwiZXhwIjoxNzYyOTQzNjA1fQ.2qXTEvmwigj4RSrb95c2nSUHy6aTcBqPXH6xvksfYsk";
+    const API_BASE = "http://localhost:3000/api/v1/subscriptions/create-subscription";
+    const log = (msg) => {
+      document.getElementById("log").textContent += msg + "\n";
+      console.log(msg);
+    };
+
+    let orderId = null;
+
+    document.getElementById("createOrderBtn").addEventListener("click", async () => {
+      log("Creating order...");
+      try {
+        const res = await fetch(`${API_BASE}`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${TOKEN}`
+          },
+          body: JSON.stringify({
+            plan_id: 1,  // Must match merchantId in token or backend will reject
+            tenant_id: 7,
+            recurring:false
+          })
+        });
+
+        const data = await res.json();
+        log("Response from createPayment: " + JSON.stringify(data, null, 2));
+
+        orderId = data.clientSecret || data.order_id;
+        if (!orderId) {
+          log("⚠️ No orderId received. Check backend logs.");
+          return;
+        }
+
+        // Render PayPal button
+        paypal.Buttons({
+          createOrder: () => orderId,
+          onApprove: async () => {
+            log("Order approved by user. You can now capture it.");
+            document.getElementById("captureBtn").style.display = "inline-block";
+          }
+        }).render("#approvalLinkContainer");
+
+      } catch (err) {
+        log("Error creating order: " + err);
+      }
+    });
+
+    document.getElementById("captureBtn").addEventListener("click", async () => {
+      if (!orderId) {
+        alert("No orderId available!");
+        return;
+      }
+
+      try {
+        const res = await fetch(`http://localhost:3000/api/v1/subscriptions/capture-payment`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${TOKEN}`
+          },
+          body: JSON.stringify({ order_id: orderId, tenant_id: 7, plan_id: 1  })
+        });
+        const data = await res.json();
+        log("Capture response:\n" + JSON.stringify(data, null, 2));
+      } catch (err) {
+        log("Capture error: " + err);
+      }
+    });
+  </script>
+</body>
+</html>

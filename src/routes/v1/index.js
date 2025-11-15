@@ -1,0 +1,42 @@
+const express = require('express');
+const authRoutes = require('./auth');
+const userRoutes = require('./user');
+const tenantRoutes = require('./tenant');
+const billingRoutes = require('./billing');
+const roleRoutes = require('./role');
+const invitationRoutes = require('./invitation');
+const authInvitationRoutes = require('./auth-invitation');
+const userPermissionsRoutes = require('./user-permissions');
+const uploadRoutes = require('./upload');
+const permissionRoutes = require('./permissions');
+const planRoutes = require('./plan');
+const subscriptionRoutes = require('./subscription');
+const usageRoutes = require('./usage');
+
+const router = express.Router();
+
+// API Routes
+router.use('/auth', authRoutes);
+router.use('/users', userRoutes);
+router.use('/tenants', tenantRoutes);
+router.use('/billing', billingRoutes);
+router.use('/roles', roleRoutes);
+router.use('/invitations', invitationRoutes);
+router.use('/auth/invitation', authInvitationRoutes);
+router.use('/user-permissions', userPermissionsRoutes);
+router.use('/upload', uploadRoutes);
+router.use('/permissions', permissionRoutes);
+router.use('/plans', planRoutes);
+router.use('/subscriptions', subscriptionRoutes);
+router.use('/usage', usageRoutes);
+
+// Health check endpoint
+router.get('/health', (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    version: process.env.npm_package_version || '1.0.0'
+  });
+});
+
+module.exports = router;

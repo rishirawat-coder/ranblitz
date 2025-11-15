@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cashfree Payment Working Demo</title>
+
+  <!-- ✅ Cashfree Drop Checkout SDK -->
+  <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+  <script>
+    // Wait for SDK to load
+    window.cashfreeReady = false;
+    if (typeof Cashfree !== 'undefined') {
+      window.cashfreeReady = true;
+    }
+  </script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 40px;
+      background: #f8f9fa;
+    }
+    button {
+      background-color: #0069d9;
+      color: #fff;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 5px;
+      margin: 10px;
+      cursor: pointer;
+    }
+    button:disabled { background: #ccc; cursor: not-allowed; }
+    pre { background: #222; color: #eee; padding: 10px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <h2>✅ Cashfree Subscription Payment (Hybrid Flow)</h2>
+  
+  <div style="background: #fff3cd; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+    <h4 style="margin-top: 0;">💡 Payment Method Info:</h4>
+    <p><strong>First-Time Users (Trial):</strong> Only <strong>Card</strong> payments allowed. Card will be authorized now, charged after trial.</p>
+    <p><strong>Returning Users:</strong> All payment methods available (Card, UPI, Wallet, PayLater, NetBanking).</p>
+  </div>
+
+  <button id="createOrder">1️⃣ Create Subscription</button>
+  <button id="payNow" disabled>2️⃣ Pay Now</button>
+  <button id="capture" disabled>3️⃣ Capture Payment</button>
+
+  <h3>Logs:</h3>
+  <pre id="log">Click "Create Subscription" to start...</pre>
+
+  <script>
+    const API_BASE = "http://localhost:3000/api/v1/subscriptions";
+    const AUTH_TOKEN = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MjMsImVtYWlsIjoia2FpbGFzaG1ld2FkYTkxQGdtYWlsLmNvbSIsInRlbmFudF9pZCI6MjUsInJvbGVfaWQiOjEyLCJ0d29mYV9lbmFibGVkIjpmYWxzZSwicm9sZSI6ImFkbWluIiwicGVybWlzc2lvbnMiOlsidXNlcnM6Y3JlYXRlIiwidXNlcnM6cmVhZCIsInVzZXJzOnVwZGF0ZSIsInVzZXJzOmRlbGV0ZSIsInVzZXJzOmxpc3QiLCJ1c2VyczppbnZpdGUiLCJyb2xlczpjcmVhdGUiLCJyb2xlczpyZWFkIiwicm9sZXM6dXBkYXRlIiwicm9sZXM6ZGVsZXRlIiwicm9sZXM6bGlzdCIsInJvbGVzOmFzc2lnbiIsInBlcm1pc3Npb25zOmxpc3QiLCJwZXJtaXNzaW9uczpyZWFkIiwicGVybWlzc2lvbnM6c3luYyIsInRlbmFudHM6cmVhZCIsInRlbmFudHM6dXBkYXRlIiwidGVuYW50czpzdXNwZW5kIiwidGVuYW50czphY3RpdmF0ZSIsInN1YnNjcmlwdGlvbnM6cmVhZCIsInN1YnNjcmlwdGlvbnM6dXBkYXRlIiwic3Vic2NyaXB0aW9uczptYW5hZ2UiLCJiaWxsaW5nOnJlYWQiLCJiaWxsaW5nOm1hbmFnZSIsImludml0YXRpb25zOmNyZWF0ZSIsImludml0YXRpb25zOnJlYWQiLCJpbnZpdGF0aW9uczp1cGRhdGUiLCJpbnZpdGF0aW9uczpkZWxldGUiLCJpbnZpdGF0aW9uczpyZXNlbmQiLCJhdWRpdF9sb2dzOnJlYWQiLCJhdWRpdF9sb2dzOmV4cG9ydCIsInNldHRpbmdzOnJlYWQiLCJzZXR0aW5nczp1cGRhdGUiLCJyYmFjOnJlYWQiLCJyYmFjOnVwZGF0ZSIsImZpbGVzOnVwbG9hZCIsImZpbGVzOmRlbGV0ZSIsInJlcG9ydHM6cmVhZCIsInJlcG9ydHM6ZXhwb3J0IiwibWU6cmVhZCIsIm1lOnVwZGF0ZSIsInN5c3RlbTptb25pdG9yIiwic3Vic2NyaXB0aW9uczpjcmVhdGUiXSwiaWF0IjoxNzYyNTE0MjkwLCJleHAiOjE3NjMxMTkwOTB9.R9tUOmUwOOwTlWlYdn6GR9lKcfGUqnaZbabp9c-byiY";
+    const PLAN_ID = 2;
+    const TENANT_ID = 25;
+
+    const logEl = document.getElementById("log");
+    const log = (m) => logEl.textContent = typeof m === 'string' ? m : JSON.stringify(m, null, 2);
+
+    let orderId = null;
+    let paymentSessionId = null;
+    let paymentLink = null;
+
+    document.getElementById("createOrder").onclick = async () => {
+      log("Creating order...");
+      const res = await fetch(`${API_BASE}/create-subscription`, {
+        method: "POST",
+        headers: {
+          "accept": "application/json",
+          "Content-Type": "application/json",
+          "Authorization": AUTH_TOKEN
+        },
+        body: JSON.stringify({
+          plan_id: PLAN_ID,
+          tenant_id: TENANT_ID,
+          provider: "cashfree"
+        })
+      });
+
+      const data = await res.json();
+      log(data);
+
+      if (data.success && data.payment_session_id) {
+        orderId = data.order_id;
+        paymentSessionId = data.payment_session_id;
+        document.getElementById("payNow").disabled = false;
+      } else {
+        log("Failed: " + JSON.stringify(data, null, 2));
+      }
+    };
+
+    document.getElementById("payNow").onclick = () => {
+      if (!paymentSessionId) return alert("No session id!");
+      log("Opening Cashfree payment page...");
+
+      try {
+        // Initialize Cashfree SDK (correct method for v3)
+        const cashfree = Cashfree({
+          mode: "sandbox" // change to 'production' later
+        });
+
+        const checkoutOptions = {
+          paymentSessionId: paymentSessionId,
+          returnUrl: `${window.location.origin}/payment/success?order_id=${orderId}&provider=cashfree`,
+          redirectTarget: "_modal" // Opens in a modal popup
+        };
+
+        log("Initializing payment checkout...");
+
+        cashfree.checkout(checkoutOptions).then((result) => {
+          if (result.error) {
+            log("Payment Error: " + JSON.stringify(result.error, null, 2));
+          } else if (result.redirect) {
+            log("Payment initiated, redirecting...");
+          } else if (result.paymentDetails) {
+            log("Payment completed! Details: " + JSON.stringify(result.paymentDetails, null, 2));
+            document.getElementById("capture").disabled = false;
+          }
+        }).catch((error) => {
+          log("Payment failed or cancelled: " + JSON.stringify(error, null, 2));
+        });
+
+        log("🟢 Payment page opened! Complete your transaction.");
+      } catch (error) {
+        log("Error initializing payment: " + error.message);
+      }
+    };
+
+    document.getElementById("capture").onclick = async () => {
+      if (!orderId) return alert("No order found!");
+      log("Capturing payment...");
+      const res = await fetch(`${API_BASE}/capture-payment`, {
+        method: "POST",
+        headers: {
+          "accept": "application/json",
+          "Content-Type": "application/json",
+          "Authorization": AUTH_TOKEN
+        },
+        body: JSON.stringify({
+          order_id: orderId,
+          plan_id: PLAN_ID,
+          tenant_id: TENANT_ID,
+          provider: "cashfree"
+        })
+      });
+      const data = await res.json();
+      log("Capture result: " + JSON.stringify(data, null, 2));
+    };
+  </script>
+</body>
+</html>
