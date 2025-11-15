@@ -37,7 +37,30 @@ if (process.env.NODE_ENV !== 'test') {
 
 // Middleware
 app.use(helmet());
-app.use(cors());
+
+const allowedOrigins = [
+  "http://13.204.198.246:5173",
+  "https://hrms.gounicrew.com"
+];
+
+// Middlewares
+//app.use(helmet()); dfqtdfqwtdfwf
+app.use(cors({
+  origin: function (origin, callback) {
+    // Allow requests with no origin (like Postman, curl)
+    if (!origin) return callback(null, true);
+
+    if (allowedOrigins.indexOf(origin) !== -1) {
+      callback(null, true);
+    } else {
+      callback(new Error("Not allowed by CORS"));
+    }
+  },
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+  credentials: true  // needed if you use cookies or auth headers
+}));
+// Note: OPTIONS requests are already handled by the cors() middleware above
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
