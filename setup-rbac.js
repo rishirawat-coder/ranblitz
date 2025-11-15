@@ -362,13 +362,13 @@ async function setupRBAC() {
       console.log(`   ✅ Verified superAdmin role assignment`);
     } else {
       // Hash password
-      const defaultPassword = 'SuperAdmin@123!';
+      const defaultPassword = 'Test@123';
       const salt = await bcrypt.genSalt(10);
       const hashedPassword = await bcrypt.hash(defaultPassword, salt);
 
       // Create super admin user
       const superAdminUser = await User.create({
-        email: 'superadmin@ranblitz.com',
+        email: 'superadmin@gmail.com',
         password: hashedPassword,
         name: 'Super Administrator',
         tenant_id: systemTenant.id,
