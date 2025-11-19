@@ -49,6 +49,17 @@ const connectDB = async () => {
           models.Invitation, // depends on Tenant, Role, and User
           models.PaymentTransaction, // depends on Tenant and Subscription
           models.AuditLog, // depends on User and Tenant
+
+          // Posts module tables
+          models.Post, // depends on Tenant and User
+          models.PostAttachment, // depends on Post
+          models.PostAssignment, // depends on Post and User
+          models.Comment, // depends on Post and User
+          models.PostChangeLog, // depends on Post and User
+          models.ScheduledPost, // depends on Post
+
+          // Media assets
+          models.MediaAsset // depends on Tenant and User
         ];
         
         if (syncOptions.alter) {

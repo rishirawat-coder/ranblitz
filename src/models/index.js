@@ -17,6 +17,13 @@ const RolePermission = require('./RolePermission');
 const UserRole = require('./UserRole');
 const UserDirectPermission = require('./UserDirectPermission');
 const UserRevokedPermission = require('./UserRevokedPermission');
+const MediaAsset = require('../modules/media/models/MediaAsset');
+const Post = require('../modules/posts/models/Post');
+const PostAttachment = require('../modules/posts/models/PostAttachment');
+const PostAssignment = require('../modules/posts/models/PostAssignment');
+const Comment = require('../modules/posts/models/Comment');
+const PostChangeLog = require('../modules/posts/models/PostChangeLog');
+const ScheduledPost = require('../modules/posts/models/ScheduledPost');
 
 // Define relationships
 User.belongsTo(Tenant, { foreignKey: 'tenant_id' });
@@ -93,6 +100,40 @@ UserRevokedPermission.belongsTo(User, { foreignKey: 'user_id' });
 UserRevokedPermission.belongsTo(Permission, { foreignKey: 'permission_id' });
 User.hasMany(UserRevokedPermission, { foreignKey: 'user_id' });
 
+// Posts module relationships
+Post.belongsTo(Tenant, { foreignKey: 'tenant_id' });
+Tenant.hasMany(Post, { foreignKey: 'tenant_id', as: 'posts' });
+
+Post.belongsTo(User, { foreignKey: 'created_by', as: 'creator' });
+User.hasMany(Post, { foreignKey: 'created_by', as: 'createdPosts' });
+
+Post.hasMany(PostAttachment, { foreignKey: 'post_id', as: 'attachments' });
+PostAttachment.belongsTo(Post, { foreignKey: 'post_id' });
+
+Post.hasMany(PostAssignment, { foreignKey: 'post_id', as: 'assignments' });
+PostAssignment.belongsTo(Post, { foreignKey: 'post_id' });
+PostAssignment.belongsTo(User, { foreignKey: 'user_id', as: 'assignee' });
+User.hasMany(PostAssignment, { foreignKey: 'user_id', as: 'postAssignments' });
+
+Post.hasMany(Comment, { foreignKey: 'post_id', as: 'comments' });
+Comment.belongsTo(Post, { foreignKey: 'post_id' });
+Comment.belongsTo(User, { foreignKey: 'user_id', as: 'author' });
+Comment.hasMany(Comment, { foreignKey: 'parent_comment_id', as: 'replies' });
+
+Post.hasMany(PostChangeLog, { foreignKey: 'post_id', as: 'changeLogs' });
+PostChangeLog.belongsTo(Post, { foreignKey: 'post_id' });
+PostChangeLog.belongsTo(User, { foreignKey: 'changed_by', as: 'changer' });
+
+Post.hasOne(ScheduledPost, { foreignKey: 'post_id', as: 'schedule' });
+ScheduledPost.belongsTo(Post, { foreignKey: 'post_id' });
+
+// Media assets module
+MediaAsset.belongsTo(Tenant, { foreignKey: 'tenant_id' });
+Tenant.hasMany(MediaAsset, { foreignKey: 'tenant_id', as: 'mediaAssets' });
+
+MediaAsset.belongsTo(User, { foreignKey: 'uploaded_by', as: 'uploader' });
+User.hasMany(MediaAsset, { foreignKey: 'uploaded_by', as: 'uploadedMediaAssets' });
+
 // Note: Sequelize is configured with timezone: '+00:00' in database.js
 // This ensures all dates are stored in UTC automatically
 // The dateUtils.js utility functions are available for manual date operations
@@ -113,5 +154,12 @@ module.exports = {
   RolePermission,
   UserRole,
   UserDirectPermission,
-  UserRevokedPermission
+  UserRevokedPermission,
+  MediaAsset,
+  Post,
+  PostAttachment,
+  PostAssignment,
+  Comment,
+  PostChangeLog,
+  ScheduledPost
 };

@@ -137,6 +137,17 @@ The complete OpenAPI 2.0 specification is available in `swagger.json` and can be
 
 ## 📚 Documentation
 
+### Quick Start & Flow Guide
+- **[Complete Application Flow](./FLOW_README.md)** - Step-by-step guide covering:
+  - Super Admin setup
+  - Creating plans
+  - User registration
+  - Purchasing plans
+  - Updating details
+  - Inviting members
+  - Complete workflow diagrams
+
+### Detailed Documentation
 For detailed documentation, please visit the [docs](./docs) folder:
 - **[Architecture](./docs/ARCHITECTURE.md)** - System architecture and design
 - **[Validation](./docs/VALIDATION.md)** - API validation rules and examples

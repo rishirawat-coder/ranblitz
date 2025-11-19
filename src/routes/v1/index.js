@@ -12,6 +12,13 @@ const permissionRoutes = require('./permissions');
 const planRoutes = require('./plan');
 const subscriptionRoutes = require('./subscription');
 const usageRoutes = require('./usage');
+const {
+  postsRouter,
+  searchRouter,
+  dashboardRouter,
+  commentsRouter
+} = require('../../modules/posts/routes');
+const { mediaAssetsRouter } = require('../../modules/media/routes');
 
 const router = express.Router();
 
@@ -29,6 +36,11 @@ router.use('/permissions', permissionRoutes);
 router.use('/plans', planRoutes);
 router.use('/subscriptions', subscriptionRoutes);
 router.use('/usage', usageRoutes);
+router.use('/posts', postsRouter);
+router.use('/search', searchRouter);
+router.use('/dashboard', dashboardRouter);
+router.use('/comments', commentsRouter);
+router.use('/media/assets', mediaAssetsRouter);
 
 // Health check endpoint
 router.get('/health', (req, res) => {

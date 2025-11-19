@@ -27,6 +27,8 @@ const { apiLimiter, authLimiter } = require('./middlewares/rateLimitMiddleware')
 
 // Import routes
 const v1Routes = require('./routes/v1');
+const postsModuleRoutes = require('./modules/posts/routes');
+const mediaModuleRoutes = require('./modules/media/routes');
 
 // Import cron jobs (auto-start)
 if (process.env.NODE_ENV !== 'test') {
@@ -57,16 +59,7 @@ const allowedOrigins = [
   "https://hrms.gounicrew.com"
 ];
 
-app.use(cors({
-  origin: function (origin, callback) {
-    if (!origin) return callback(null, true);
-    if (allowedOrigins.indexOf(origin) !== -1) callback(null, true);
-    else callback(new Error("Not allowed by CORS"));
-  },
-  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
-  credentials: true
-}));
+app.use(cors());
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -87,7 +80,7 @@ const swaggerOptions = {
     docExpansion: 'none',
     filter: true,
     showRequestDuration: true,
-    url: "http://13.203.155.124:3000/swagger.json",   // IMPORTANT FIX
+    url: "http://localhost:3000/swagger.json",   // IMPORTANT FIX
     displayRequestDuration: true,
     tryItOutEnabled: true,
     defaultModelsExpandDepth: -1
@@ -102,10 +95,20 @@ app.use('/api/v1', apiLimiter);
 
 // Routes
 app.use('/api/v1', v1Routes);
+app.use('/api/posts', postsModuleRoutes.postsRouter);
+app.use('/api/search', postsModuleRoutes.searchRouter);
+app.use('/api/dashboard', postsModuleRoutes.dashboardRouter);
+app.use('/api/comments', postsModuleRoutes.commentsRouter);
+app.use('/api/media/assets', mediaModuleRoutes.mediaAssetsRouter);
 
 // Tenant timezone middleware
 const { tenantTimezoneResponseMiddleware } = require('./middlewares/tenantTimezoneMiddleware');
 app.use('/api/v1', tenantTimezoneResponseMiddleware);
+app.use(
+  ['/api/posts', '/api/search', '/api/dashboard', '/api/comments'],
+  tenantTimezoneResponseMiddleware
+);
+app.use(['/api/media/assets'], tenantTimezoneResponseMiddleware);
 
 // Error handling
 app.use(notFound);

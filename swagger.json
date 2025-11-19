@@ -13,7 +13,7 @@
       "url": "https://opensource.org/licenses/MIT"
     }
   },
-  "host": "13.203.155.124:3000",
+  "host": "localhost:3000",
   "basePath": "/api/v1",
   "schemes": ["http", "https"],
   "consumes": ["application/json"],
@@ -70,6 +70,26 @@
     {
       "name": "User Permissions",
       "description": "User direct permission management endpoints"
+    },
+    {
+      "name": "Posts",
+      "description": "Post planning, workflow, attachments, and logs"
+    },
+    {
+      "name": "Post Comments",
+      "description": "Threaded discussion for posts"
+    },
+    {
+      "name": "Search",
+      "description": "Content search endpoints"
+    },
+    {
+      "name": "Dashboard",
+      "description": "Insights and stats endpoints"
+    },
+    {
+      "name": "Media Assets",
+      "description": "Upload and organize media files, including metadata and rights management"
     }
   ],
   "paths": {
@@ -2153,10 +2173,12 @@
               }
             }
           },
-          "403": {"description": "Cannot modify protected system roles", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {
+            "description": "Forbidden - either role is protected or missing roles:update permission",
+            "schema": {"$ref": "#/definitions/Error"}
+          },
           "404": {"description": "Role not found", "schema": {"$ref": "#/definitions/Error"}},
           "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
-          "403": {"description": "Forbidden - Missing roles:update permission", "schema": {"$ref": "#/definitions/Error"}},
           "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
         }
       },
@@ -2176,10 +2198,12 @@
               }
             }
           },
-          "403": {"description": "Cannot delete protected system roles", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {
+            "description": "Forbidden - either role is protected or missing roles:delete permission",
+            "schema": {"$ref": "#/definitions/Error"}
+          },
           "404": {"description": "Role not found", "schema": {"$ref": "#/definitions/Error"}},
           "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
-          "403": {"description": "Forbidden - Missing roles:delete permission", "schema": {"$ref": "#/definitions/Error"}},
           "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
         }
       }
@@ -2222,10 +2246,12 @@
             }
           },
           "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
-          "403": {"description": "Cannot modify protected system roles", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {
+            "description": "Forbidden - either role is protected or missing roles:update permission",
+            "schema": {"$ref": "#/definitions/Error"}
+          },
           "404": {"description": "Role not found", "schema": {"$ref": "#/definitions/Error"}},
           "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
-          "403": {"description": "Forbidden - Missing roles:update permission", "schema": {"$ref": "#/definitions/Error"}},
           "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
         }
       },
@@ -2266,10 +2292,12 @@
             }
           },
           "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
-          "403": {"description": "Cannot modify protected system roles", "schema": {"$ref": "#/definitions/Error"}},
+          "403": {
+            "description": "Forbidden - either role is protected or missing roles:update permission",
+            "schema": {"$ref": "#/definitions/Error"}
+          },
           "404": {"description": "Role not found", "schema": {"$ref": "#/definitions/Error"}},
           "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
-          "403": {"description": "Forbidden - Missing roles:update permission", "schema": {"$ref": "#/definitions/Error"}},
           "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
         }
       }
@@ -2710,6 +2738,417 @@
           "403": {"description": "Forbidden - Missing invitation delete permission", "schema": {"$ref": "#/definitions/Error"}},
           "404": {"description": "Invitation not found", "schema": {"$ref": "#/definitions/Error"}},
           "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/posts": {
+      "get": {
+        "tags": ["Posts"],
+        "summary": "List posts with pagination, filters, and search",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "page", "in": "query", "type": "integer", "description": "Page number (default 1)"},
+          {"name": "limit", "in": "query", "type": "integer", "description": "Items per page (default 20, max 100)"},
+          {"name": "status", "in": "query", "type": "string", "description": "Filter by status (comma separated)"},
+          {"name": "post_type", "in": "query", "type": "string", "description": "Filter by post type (comma separated)"},
+          {"name": "platforms", "in": "query", "type": "string", "description": "Filter by platforms (comma separated)"},
+          {"name": "search", "in": "query", "type": "string", "description": "Search across post name and description"},
+          {"name": "created_from", "in": "query", "type": "string", "format": "date-time"},
+          {"name": "created_to", "in": "query", "type": "string", "format": "date-time"},
+          {"name": "scheduled_from", "in": "query", "type": "string", "format": "date-time"},
+          {"name": "scheduled_to", "in": "query", "type": "string", "format": "date-time"},
+          {"name": "sort_by", "in": "query", "type": "string", "description": "Sort field"},
+          {"name": "sort_order", "in": "query", "type": "string", "enum": ["ASC", "DESC"]}
+        ],
+        "responses": {
+          "200": {"description": "Posts retrieved successfully", "schema": {"$ref": "#/definitions/PostListResponse"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "post": {
+        "tags": ["Posts"],
+        "summary": "Create a post",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{
+          "in": "body",
+          "name": "body",
+          "schema": {"$ref": "#/definitions/PostCreateRequest"},
+          "required": true
+        }],
+        "responses": {
+          "201": {"description": "Post created", "schema": {"$ref": "#/definitions/Post"}},
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/posts/{id}": {
+      "parameters": [{
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "type": "integer",
+        "description": "Post ID"
+      }],
+      "get": {
+        "tags": ["Posts"],
+        "summary": "Fetch a single post",
+        "security": [{"BearerAuth": []}],
+        "responses": {
+          "200": {"description": "Post retrieved", "schema": {"$ref": "#/definitions/Post"}},
+          "404": {"description": "Post not found", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "put": {
+        "tags": ["Posts"],
+        "summary": "Update a post",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{
+          "in": "body",
+          "name": "body",
+          "schema": {"$ref": "#/definitions/PostUpdateRequest"},
+          "required": true
+        }],
+        "responses": {
+          "200": {"description": "Post updated", "schema": {"$ref": "#/definitions/Post"}},
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Post not found", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "delete": {
+        "tags": ["Posts"],
+        "summary": "Delete a post",
+        "security": [{"BearerAuth": []}],
+        "responses": {
+          "204": {"description": "Post deleted"},
+          "404": {"description": "Post not found", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/posts/{id}/action": {
+      "post": {
+        "tags": ["Posts"],
+        "summary": "Execute a post action (status, schedule, assignment, etc.)",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "integer"
+          },
+          {
+            "in": "body",
+            "name": "body",
+            "schema": {"$ref": "#/definitions/PostActionRequest"},
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {"description": "Action executed", "schema": {"$ref": "#/definitions/Post"}},
+          "400": {"description": "Invalid action or payload", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Post not found", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/posts/{id}/attachments": {
+      "post": {
+        "tags": ["Posts"],
+        "summary": "Attach media to a post via URL",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "type": "integer"},
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": {"$ref": "#/definitions/PostAttachmentCreateRequest"}
+          }
+        ],
+        "responses": {
+          "201": {"description": "Attachment added", "schema": {"$ref": "#/definitions/PostAttachment"}},
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Post not found", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/posts/{id}/attachments/{attachmentId}": {
+      "delete": {
+        "tags": ["Posts"],
+        "summary": "Remove a post attachment",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "type": "integer"},
+          {"name": "attachmentId", "in": "path", "required": true, "type": "integer"}
+        ],
+        "responses": {
+          "204": {"description": "Attachment removed"},
+          "404": {"description": "Attachment not found", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/posts/{id}/comments": {
+      "post": {
+        "tags": ["Post Comments"],
+        "summary": "Create a comment on a post",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "type": "integer"},
+          {
+            "in": "body",
+            "name": "body",
+            "schema": {"$ref": "#/definitions/CommentCreateRequest"},
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {"description": "Comment created", "schema": {"$ref": "#/definitions/PostComment"}},
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Post not found", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "get": {
+        "tags": ["Post Comments"],
+        "summary": "Get threaded comments for a post",
+        "description": "Returns all comments for a post in a nested tree structure. If a parent comment is deleted, it will appear as a placeholder with message='[deleted]', user=null, and is_deleted=true. Child comments are preserved and maintain their parent reference.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "type": "integer"}
+        ],
+        "responses": {
+          "200": {
+            "description": "Comments retrieved in tree structure",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "comments": {
+                  "type": "array",
+                  "items": {"$ref": "#/definitions/PostComment"},
+                  "description": "Root-level comments with nested children. Deleted parents appear as placeholders."
+                }
+              }
+            }
+          },
+          "404": {"description": "Post not found", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/comments/{commentId}": {
+      "delete": {
+        "tags": ["Post Comments"],
+        "summary": "Delete a comment",
+        "description": "Deletes a comment. By default, only the comment itself is deleted (children are preserved and will show parent as '[deleted]'). Use cascade=true query parameter to delete the entire comment thread including all children.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "commentId", "in": "path", "required": true, "type": "integer", "description": "Comment ID to delete"},
+          {
+            "name": "cascade",
+            "in": "query",
+            "type": "boolean",
+            "required": false,
+            "description": "If true, deletes the comment and all its descendants. If false (default), only deletes the comment itself, preserving children which will reference a deleted parent."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Comment deleted successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "deletedCount": {
+                  "type": "integer",
+                  "description": "Number of comments deleted (1 if cascade=false, or total count if cascade=true)"
+                },
+                "cascade": {
+                  "type": "boolean",
+                  "description": "Whether cascade delete was performed"
+                }
+              }
+            }
+          },
+          "404": {"description": "Comment not found", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/media/assets": {
+      "get": {
+        "tags": ["Media Assets"],
+        "summary": "List media assets",
+        "description": "Returns paginated media assets for the tenant with optional search, tag, and expiry filters.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "page", "in": "query", "type": "integer", "description": "Page number (default 1)"},
+          {"name": "limit", "in": "query", "type": "integer", "description": "Items per page (default 20, max 100)"},
+          {"name": "search", "in": "query", "type": "string", "description": "Search by title, description, or original filename"},
+          {"name": "tags", "in": "query", "type": "string", "description": "Comma separated tags to filter by (e.g., campaign1,campaign2)"},
+          {"name": "expiring_before", "in": "query", "type": "string", "format": "date-time", "description": "Filter assets expiring before the provided date"},
+          {"name": "expiring_after", "in": "query", "type": "string", "format": "date-time", "description": "Filter assets expiring after the provided date"},
+          {"name": "sort_by", "in": "query", "type": "string", "enum": ["created_at", "rights_expiry", "title"]},
+          {"name": "sort_order", "in": "query", "type": "string", "enum": ["ASC", "DESC"]}
+        ],
+        "responses": {
+          "200": {
+            "description": "Media assets retrieved",
+            "schema": {"$ref": "#/definitions/MediaAssetListResponse"}
+          }
+        }
+      },
+      "post": {
+        "tags": ["Media Assets"],
+        "summary": "Create a media asset",
+        "description": "Registers an external media asset by URL and stores metadata such as tags, description, and rights expiry.",
+        "consumes": ["application/json"],
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": {"$ref": "#/definitions/MediaAssetCreateRequest"}
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Media asset created",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "asset": {"$ref": "#/definitions/MediaAsset"}
+              }
+            }
+          },
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/media/assets/{assetId}": {
+      "get": {
+        "tags": ["Media Assets"],
+        "summary": "Get media asset by ID",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "assetId", "in": "path", "required": true, "type": "integer"}
+        ],
+        "responses": {
+          "200": {
+            "description": "Media asset retrieved",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "asset": {"$ref": "#/definitions/MediaAsset"}
+              }
+            }
+          },
+          "404": {"description": "Asset not found", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "put": {
+        "tags": ["Media Assets"],
+        "summary": "Update media asset metadata",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "assetId", "in": "path", "required": true, "type": "integer"},
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": {"$ref": "#/definitions/MediaAssetMetadataRequest"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Media asset updated",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "asset": {"$ref": "#/definitions/MediaAsset"}
+              }
+            }
+          },
+          "404": {"description": "Asset not found", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "delete": {
+        "tags": ["Media Assets"],
+        "summary": "Delete a media asset",
+        "description": "Deletes the media asset record and underlying file from storage.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "assetId", "in": "path", "required": true, "type": "integer"}
+        ],
+        "responses": {
+          "200": {
+            "description": "Media asset deleted",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean"}
+              }
+            }
+          },
+          "404": {"description": "Asset not found", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/posts/{id}/logs": {
+      "get": {
+        "tags": ["Posts"],
+        "summary": "List post change logs",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "type": "integer"}
+        ],
+        "responses": {
+          "200": {
+            "description": "Logs retrieved",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "logs": {
+                  "type": "array",
+                  "items": {"$ref": "#/definitions/PostChangeLog"}
+                }
+              }
+            }
+          },
+          "404": {"description": "Post not found", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/search": {
+      "get": {
+        "tags": ["Search"],
+        "summary": "Search posts",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "query", "in": "query", "type": "string", "required": true, "description": "Search query"}
+        ],
+        "responses": {
+          "200": {
+            "description": "Search results",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "results": {
+                  "type": "array",
+                  "items": {"$ref": "#/definitions/Post"}
+                }
+              }
+            }
+          },
+          "400": {"description": "Missing query parameter", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/dashboard/stats": {
+      "get": {
+        "tags": ["Dashboard"],
+        "summary": "Get dashboard stats",
+        "security": [{"BearerAuth": []}],
+        "responses": {
+          "200": {"description": "Stats retrieved", "schema": {"$ref": "#/definitions/DashboardStatsResponse"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}}
         }
       }
     }
@@ -3530,6 +3969,327 @@
             "tenants_remaining": {"type": "integer"}
           }
         }
+      }
+    },
+    "Post": {
+      "type": "object",
+      "properties": {
+        "post_id": {"type": "integer"},
+        "tenant_id": {"type": "integer"},
+        "post_name": {"type": "string"},
+        "post_type": {"type": "string"},
+        "description": {"type": "string"},
+        "platforms": {"type": "array", "items": {"type": "string"}},
+        "status": {
+          "type": "string",
+          "enum": ["draft", "review", "approved", "scheduled", "published"]
+        },
+        "created_by": {"type": "integer"},
+        "scheduled_time": {"type": "string", "format": "date-time"},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"},
+        "attachments": {
+          "type": "array",
+          "items": {"$ref": "#/definitions/PostAttachment"}
+        },
+        "assignments": {
+          "type": "array",
+          "items": {"$ref": "#/definitions/PostAssignment"}
+        },
+        "schedule": {
+          "oneOf": [
+            {"$ref": "#/definitions/ScheduledPost"},
+            {"type": "null"}
+          ]
+        }
+      }
+    },
+    "PostAttachment": {
+      "type": "object",
+      "properties": {
+        "attachment_id": {"type": "integer"},
+        "file_url": {"type": "string", "format": "uri"},
+        "file_type": {"type": "string"},
+        "file_size": {"type": "integer"},
+        "created_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "PostAttachmentCreateRequest": {
+      "type": "object",
+      "required": ["file_url", "file_type", "file_size"],
+      "properties": {
+        "file_url": {"type": "string", "format": "uri", "description": "Publicly accessible URL for the asset"},
+        "file_type": {"type": "string", "description": "Mime type or file label"},
+        "file_size": {"type": "integer", "description": "File size in bytes"}
+      }
+    },
+    "PostAssignment": {
+      "type": "object",
+      "properties": {
+        "assignment_id": {"type": "integer"},
+        "user_id": {"type": "integer"},
+        "role": {"type": "string"},
+        "is_complete": {"type": "boolean"},
+        "completed_at": {"type": "string", "format": "date-time"},
+        "assignee": {
+          "type": "object",
+          "properties": {
+            "id": {"type": "integer"},
+            "name": {"type": "string"},
+            "email": {"type": "string", "format": "email"}
+          }
+        }
+      }
+    },
+    "ScheduledPost": {
+      "type": "object",
+      "properties": {
+        "schedule_id": {"type": "integer"},
+        "scheduled_time": {"type": "string", "format": "date-time"}
+      }
+    },
+    "PostComment": {
+      "type": "object",
+      "description": "Comment object. If parent is deleted, it will appear with message='[deleted]', user=null, and is_deleted=true",
+      "properties": {
+        "comment_id": {"type": "integer"},
+        "parent_comment_id": {
+          "type": "integer",
+          "description": "Parent comment ID. Null for root-level comments. May reference a deleted parent."
+        },
+        "message": {
+          "type": "string",
+          "description": "Comment message. Will be '[deleted]' for deleted parent placeholders."
+        },
+        "mentions": {"type": "array", "items": {"type": "integer"}},
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Comment creation timestamp. Null for deleted parent placeholders."
+        },
+        "is_deleted": {
+          "type": "boolean",
+          "description": "True if this is a deleted parent placeholder. False for actual comments."
+        },
+        "user": {
+          "type": "object",
+          "description": "Comment author. Null for deleted parent placeholders.",
+          "properties": {
+            "id": {"type": "integer"},
+            "name": {"type": "string"},
+            "email": {"type": "string", "format": "email"}
+          }
+        },
+        "children": {
+          "type": "array",
+          "items": {"$ref": "#/definitions/PostComment"},
+          "description": "Nested child comments. Empty array for leaf comments."
+        }
+      }
+    },
+    "MediaAsset": {
+      "type": "object",
+      "properties": {
+        "asset_id": {"type": "integer"},
+        "file_url": {"type": "string", "format": "uri"},
+        "storage_provider": {"type": "string", "example": "s3"},
+        "file_type": {"type": "string", "example": "image/png"},
+        "file_size": {"type": "integer", "example": 524288},
+        "original_name": {"type": "string", "example": "creative.png"},
+        "title": {"type": "string"},
+        "description": {"type": "string"},
+        "tags": {"type": "array", "items": {"type": "string"}, "example": ["Campaign A", "Winter Sale"]},
+        "rights_expiry": {"type": "string", "format": "date-time"},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"},
+        "uploader": {
+          "type": "object",
+          "properties": {
+            "id": {"type": "integer"},
+            "name": {"type": "string"},
+            "email": {"type": "string", "format": "email"}
+          }
+        }
+      }
+    },
+    "MediaAssetCreateRequest": {
+      "type": "object",
+      "required": ["file_url"],
+      "properties": {
+        "file_url": {"type": "string", "format": "uri", "description": "Public URL to the asset"},
+        "file_type": {"type": "string", "description": "Mime type", "example": "image/png"},
+        "file_size": {"type": "integer", "description": "File size in bytes"},
+        "storage_provider": {"type": "string", "description": "Storage provider label", "example": "remote"},
+        "original_name": {"type": "string", "description": "Original filename"},
+        "title": {"type": "string", "maxLength": 255},
+        "description": {"type": "string", "maxLength": 2000},
+        "tags": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Tags to organize the asset"
+        },
+        "rights_expiry": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO timestamp indicating when rights expire"
+        }
+      }
+    },
+    "MediaAssetMetadataRequest": {
+      "type": "object",
+      "properties": {
+        "file_url": {"type": "string", "format": "uri", "description": "Updated asset URL"},
+        "file_type": {"type": "string", "description": "Mime type"},
+        "file_size": {"type": "integer", "description": "File size in bytes"},
+        "storage_provider": {"type": "string", "description": "Storage provider label"},
+        "original_name": {"type": "string", "description": "Original filename"},
+        "title": {"type": "string", "maxLength": 255},
+        "description": {"type": "string", "maxLength": 2000},
+        "tags": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Optional tags to organize the asset"
+        },
+        "rights_expiry": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO timestamp indicating when rights expire"
+        }
+      }
+    },
+    "MediaAssetListResponse": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "array",
+          "items": {"$ref": "#/definitions/MediaAsset"}
+        },
+        "meta": {"$ref": "#/definitions/PaginationMeta"}
+      }
+    },
+    "PostChangeLog": {
+      "type": "object",
+      "properties": {
+        "change_id": {"type": "integer"},
+        "field_name": {"type": "string"},
+        "old_value": {"type": "string"},
+        "new_value": {"type": "string"},
+        "changed_by": {"type": "integer"},
+        "changed_at": {"type": "string", "format": "date-time"},
+        "changer": {
+          "type": "object",
+          "properties": {
+            "id": {"type": "integer"},
+            "name": {"type": "string"},
+            "email": {"type": "string", "format": "email"}
+          }
+        }
+      }
+    },
+    "PaginationMeta": {
+      "type": "object",
+      "properties": {
+        "page": {"type": "integer"},
+        "limit": {"type": "integer"},
+        "total": {"type": "integer"},
+        "totalPages": {"type": "integer"}
+      }
+    },
+    "PostListResponse": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "array",
+          "items": {"$ref": "#/definitions/Post"}
+        },
+        "meta": {"$ref": "#/definitions/PaginationMeta"}
+      }
+    },
+    "PostCreateRequest": {
+      "type": "object",
+      "required": ["post_name", "post_type", "platforms"],
+      "properties": {
+        "post_name": {"type": "string"},
+        "post_type": {"type": "string"},
+        "description": {"type": "string"},
+        "platforms": {"type": "array", "items": {"type": "string"}},
+        "status": {
+          "type": "string",
+          "enum": ["draft", "review", "approved", "scheduled", "published"],
+          "default": "draft"
+        },
+        "scheduled_time": {"type": "string", "format": "date-time"},
+        "attachments": {
+          "type": "array",
+          "description": "Optional attachments metadata (upload files first to obtain URLs)",
+          "items": {"$ref": "#/definitions/PostAttachment"}
+        },
+        "assignments": {
+          "type": "array",
+          "description": "Optional user assignments created together with the post",
+          "items": {"$ref": "#/definitions/PostAssignment"}
+        }
+      }
+    },
+    "PostUpdateRequest": {
+      "type": "object",
+      "properties": {
+        "post_name": {"type": "string"},
+        "post_type": {"type": "string"},
+        "description": {"type": "string"},
+        "platforms": {"type": "array", "items": {"type": "string"}},
+        "status": {
+          "type": "string",
+          "enum": ["draft", "review", "approved", "scheduled", "published"]
+        },
+        "scheduled_time": {"type": "string", "format": "date-time"}
+      }
+    },
+    "PostActionRequest": {
+      "type": "object",
+      "required": ["action"],
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "update_status",
+            "schedule",
+            "unschedule",
+            "publish_now",
+            "assign_user",
+            "complete_assignment",
+            "unassign_user",
+            "log_change"
+          ]
+        },
+        "payload": {"type": "object"}
+      }
+    },
+    "CommentCreateRequest": {
+      "type": "object",
+      "required": ["message"],
+      "properties": {
+        "message": {"type": "string"},
+        "parent_comment_id": {"type": "integer"},
+        "mentions": {"type": "array", "items": {"type": "integer"}}
+      }
+    },
+    "DashboardStats": {
+      "type": "object",
+      "properties": {
+        "total_posts": {"type": "integer"},
+        "status_breakdown": {
+          "type": "object",
+          "additionalProperties": {"type": "integer"}
+        },
+        "pending_assignments": {"type": "integer"},
+        "upcoming_scheduled": {"type": "integer"}
+      }
+    },
+    "DashboardStatsResponse": {
+      "type": "object",
+      "properties": {
+        "stats": {"$ref": "#/definitions/DashboardStats"}
       }
     },
     "TokenResponse": {
