@@ -71,3 +71,5 @@ const MediaAsset = sequelize.define(
 
 module.exports = MediaAsset;
 
+
+

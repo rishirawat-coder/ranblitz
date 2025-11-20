@@ -34,6 +34,11 @@ const Comment = sequelize.define(
       allowNull: true,
       defaultValue: []
     },
+    is_deleted: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false
+    },
     created_at: {
       type: DataTypes.DATE,
       defaultValue: DataTypes.NOW

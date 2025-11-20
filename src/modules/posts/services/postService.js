@@ -430,6 +430,9 @@ const createComment = async (postId, payload, context) => {
     if (!parent) {
       throw createHttpError('Parent comment not found', 400);
     }
+    if (parent.is_deleted) {
+      throw createHttpError('Cannot reply to a deleted comment', 400);
+    }
   }
 
   const comment = await Comment.create({
@@ -438,7 +441,8 @@ const createComment = async (postId, payload, context) => {
     user_id: context.userId,
     message: payload.message,
     parent_comment_id: payload.parent_comment_id || null,
-    mentions: payload.mentions || []
+    mentions: payload.mentions || [],
+    is_deleted: false
   });
 
   return comment;
@@ -459,14 +463,15 @@ const getCommentsTree = async (postId, tenantId) => {
 
   const sanitized = rawComments.map((comment) => {
     const plain = comment.get({ plain: true });
+    const isDeleted = Boolean(plain.is_deleted);
     return {
       comment_id: plain.comment_id,
       parent_comment_id: plain.parent_comment_id,
-      user: plain.author,
-      message: plain.message,
-      mentions: plain.mentions || [],
+      user: isDeleted ? null : plain.author,
+      message: isDeleted ? '[deleted]' : plain.message,
+      mentions: isDeleted ? [] : plain.mentions || [],
       created_at: plain.created_at,
-      is_deleted: false
+      is_deleted: isDeleted
     };
   });
 
@@ -508,45 +513,58 @@ const deleteComment = async (commentId, tenantId, cascade = false) => {
       throw createHttpError('Comment not found', 404);
     }
 
-    let deletedCount = 1;
-    let idsToDelete = [Number(commentId)];
+    // Default behavior: soft-delete only the requested comment
+    if (!cascade) {
+      if (comment.is_deleted) {
+        return { deletedCount: 0, cascade: false };
+      }
 
-    // If cascade delete is requested, find and delete all descendants
-    if (cascade) {
-      // Industry-grade approach: Use PostgreSQL recursive CTE for efficient cascade delete
-      // This finds all descendant comment IDs in a single query, then deletes them all at once
-      const [descendantIds] = await sequelize.query(
-        `
-        WITH RECURSIVE comment_tree AS (
-          -- Base case: start with the comment to delete
-          SELECT comment_id, parent_comment_id
-          FROM comments
-          WHERE comment_id = :commentId AND tenant_id = :tenantId
-          
-          UNION ALL
-          
-          -- Recursive case: find all children
-          SELECT c.comment_id, c.parent_comment_id
-          FROM comments c
-          INNER JOIN comment_tree ct ON c.parent_comment_id = ct.comment_id
-          WHERE c.tenant_id = :tenantId
-        )
-        SELECT comment_id FROM comment_tree
-        `,
+      await comment.update(
         {
-          replacements: { commentId: Number(commentId), tenantId: Number(tenantId) },
-          type: sequelize.QueryTypes.SELECT,
-          transaction
-        }
+          is_deleted: true,
+          message: '[deleted]',
+          mentions: []
+        },
+        { transaction }
       );
 
-      idsToDelete = descendantIds.map((row) => row.comment_id);
-      deletedCount = idsToDelete.length;
+      return { deletedCount: 1, cascade: false };
     }
 
-    // Delete the comment(s) - if cascade, deletes parent + all children
-    // If not cascade, only deletes the comment itself, leaving children orphaned
-    // The tree builder will show "[deleted]" placeholder for deleted parents
+    // Cascade delete: remove the comment and all descendants in one shot
+    let deletedCount = 0;
+    let idsToDelete = [];
+
+    const [descendantIds] = await sequelize.query(
+      `
+      WITH RECURSIVE comment_tree AS (
+        SELECT comment_id, parent_comment_id
+        FROM comments
+        WHERE comment_id = :commentId AND tenant_id = :tenantId
+        
+        UNION ALL
+        
+        SELECT c.comment_id, c.parent_comment_id
+        FROM comments c
+        INNER JOIN comment_tree ct ON c.parent_comment_id = ct.comment_id
+        WHERE c.tenant_id = :tenantId
+      )
+      SELECT comment_id FROM comment_tree
+      `,
+      {
+        replacements: { commentId: Number(commentId), tenantId: Number(tenantId) },
+        type: sequelize.QueryTypes.SELECT,
+        transaction
+      }
+    );
+
+    idsToDelete = descendantIds.map((row) => row.comment_id);
+    deletedCount = idsToDelete.length;
+
+    if (idsToDelete.length === 0) {
+      return { deletedCount: 0, cascade: true };
+    }
+
     await Comment.destroy({
       where: {
         comment_id: { [Op.in]: idsToDelete },
@@ -555,7 +573,7 @@ const deleteComment = async (commentId, tenantId, cascade = false) => {
       transaction
     });
 
-    return { deletedCount, cascade };
+    return { deletedCount, cascade: true };
   });
 };
 

@@ -10,8 +10,12 @@ module.exports = {
       await queryInterface.sequelize.query(`
         UPDATE plans 
         SET max_posts_per_month = CASE 
-          WHEN max_posts_per_month = 0 THEN 'unlimited'
-          ELSE CAST(max_posts_per_month AS TEXT)
+          WHEN max_posts_per_month ~ '^[0-9]+$' THEN 
+            CASE 
+              WHEN CAST(max_posts_per_month AS INTEGER) = 0 THEN 'unlimited'
+              ELSE max_posts_per_month
+            END
+          ELSE max_posts_per_month
         END
       `, { transaction });
 
@@ -33,8 +37,12 @@ module.exports = {
         UPDATE subscriptions 
         SET max_posts_per_month = CASE 
           WHEN max_posts_per_month IS NULL THEN 'unlimited'
-          WHEN max_posts_per_month = 0 THEN 'unlimited'
-          ELSE CAST(max_posts_per_month AS TEXT)
+          WHEN max_posts_per_month ~ '^[0-9]+$' THEN 
+            CASE 
+              WHEN CAST(max_posts_per_month AS INTEGER) = 0 THEN 'unlimited'
+              ELSE max_posts_per_month
+            END
+          ELSE max_posts_per_month
         END
       `, { transaction });
 
@@ -55,8 +63,12 @@ module.exports = {
       await queryInterface.sequelize.query(`
         UPDATE plan_usage 
         SET posts_used = CASE 
-          WHEN posts_used = 0 THEN ''
-          ELSE CAST(posts_used AS TEXT)
+          WHEN posts_used ~ '^[0-9]+$' THEN 
+            CASE 
+              WHEN CAST(posts_used AS INTEGER) = 0 THEN ''
+              ELSE posts_used
+            END
+          ELSE posts_used
         END
       `, { transaction });
 

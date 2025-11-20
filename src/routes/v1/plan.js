@@ -19,11 +19,9 @@ router.post(
   planController.createPlan
 );
 
-// Get all plans - Accessible to all authenticated users (super admin and tenant admin)
+// Get all plans - publicly accessible
 router.get(
   '/',
-  authMiddleware,
-  requirePermission(PERMISSIONS.subscriptions.read.code),
   planController.getAllPlans
 );
 
