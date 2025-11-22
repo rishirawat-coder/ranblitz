@@ -1,4 +1,36 @@
 const jwt = require('jsonwebtoken');
+const { User } = require('../models');
+const { getRedisClient } = require('../loaders/redis');
+
+const REFRESH_TOKEN_CACHE_PREFIX = 'refresh_token:';
+
+const removeRefreshTokenFromCache = async (token) => {
+  if (!token) {
+    return;
+  }
+
+  try {
+    const redisClient = getRedisClient();
+    await redisClient.del(`${REFRESH_TOKEN_CACHE_PREFIX}${token}`);
+  } catch (error) {
+    // Redis might not be initialised or reachable; ignore cache errors
+  }
+};
+
+const clearUserTokens = async (whereClause) => {
+  if (!whereClause) {
+    return;
+  }
+
+  try {
+    await User.update(
+      { access_token: null, refresh_token: null },
+      { where: whereClause }
+    );
+  } catch (error) {
+    console.error('Error clearing user tokens:', error);
+  }
+};
 
 /**
  * Generate access and refresh tokens for a user
@@ -73,8 +105,12 @@ const verifyRefreshToken = (token) => {
  * @param {string} token - JWT refresh token to revoke
  */
 const revokeRefreshToken = async (token) => {
-  // Token revocation is handled by JWT expiration
-  // If needed, can be implemented with database token blacklist
+  if (!token) {
+    return;
+  }
+
+  await clearUserTokens({ refresh_token: token });
+  await removeRefreshTokenFromCache(token);
 };
 
 /**
@@ -82,8 +118,22 @@ const revokeRefreshToken = async (token) => {
  * @param {string} userId - User ID
  */
 const revokeAllUserTokens = async (userId) => {
-  // Token revocation is handled by JWT expiration
-  // If needed, can be implemented with database token blacklist
+  if (!userId) {
+    return;
+  }
+
+  try {
+    const user = await User.findByPk(userId, { attributes: ['refresh_token'] });
+    const token = user?.refresh_token;
+
+    await clearUserTokens({ id: userId });
+
+    if (token) {
+      await removeRefreshTokenFromCache(token);
+    }
+  } catch (error) {
+    console.error('Error revoking tokens for user:', error);
+  }
 };
 
 module.exports = {

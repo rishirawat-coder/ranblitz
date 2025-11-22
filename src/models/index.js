@@ -24,6 +24,7 @@ const PostAssignment = require('../modules/posts/models/PostAssignment');
 const Comment = require('../modules/posts/models/Comment');
 const PostChangeLog = require('../modules/posts/models/PostChangeLog');
 const ScheduledPost = require('../modules/posts/models/ScheduledPost');
+const RecurringPaymentTransaction = require('../modules/recurring-payments/models/RecurringPaymentTransaction');
 
 // Define relationships
 User.belongsTo(Tenant, { foreignKey: 'tenant_id' });
@@ -161,5 +162,6 @@ module.exports = {
   PostAssignment,
   Comment,
   PostChangeLog,
-  ScheduledPost
+  ScheduledPost,
+  RecurringPaymentTransaction
 };

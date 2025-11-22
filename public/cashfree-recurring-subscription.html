@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cashfree Recurring Subscription Payment</title>
+
+  <!-- ✅ Cashfree Drop Checkout SDK -->
+  <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+  <script>
+    // Wait for SDK to load
+    window.cashfreeReady = false;
+    if (typeof Cashfree !== 'undefined') {
+      window.cashfreeReady = true;
+    }
+  </script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 40px;
+      background: #f8f9fa;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    .container {
+      background: white;
+      padding: 30px;
+      border-radius: 10px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    h2 {
+      color: #0069d9;
+      margin-top: 0;
+    }
+    .info-box {
+      background: #fff3cd;
+      padding: 15px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      border-left: 4px solid #ffc107;
+    }
+    .form-group {
+      margin-bottom: 20px;
+    }
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: bold;
+      color: #333;
+    }
+    input, select {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 5px;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+    button {
+      background-color: #0069d9;
+      color: #fff;
+      padding: 12px 24px;
+      border: none;
+      border-radius: 5px;
+      margin: 10px 5px;
+      cursor: pointer;
+      font-size: 16px;
+      font-weight: bold;
+    }
+    button:hover {
+      background-color: #0056b3;
+    }
+    button:disabled { 
+      background: #ccc; 
+      cursor: not-allowed; 
+    }
+    pre { 
+      background: #222; 
+      color: #eee; 
+      padding: 15px; 
+      border-radius: 8px; 
+      overflow-x: auto;
+      max-height: 400px;
+      overflow-y: auto;
+    }
+    .status {
+      padding: 10px;
+      border-radius: 5px;
+      margin: 10px 0;
+    }
+    .status.success {
+      background: #d4edda;
+      color: #155724;
+      border: 1px solid #c3e6cb;
+    }
+    .status.error {
+      background: #f8d7da;
+      color: #721c24;
+      border: 1px solid #f5c6cb;
+    }
+    .status.info {
+      background: #d1ecf1;
+      color: #0c5460;
+      border: 1px solid #bee5eb;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>🔄 Cashfree Recurring Subscription Payment</h2>
+    
+    <div class="info-box">
+      <h4 style="margin-top: 0;">💡 Recurring Subscription Info:</h4>
+      <p><strong>How it works:</strong></p>
+      <ul>
+        <li>Create a recurring subscription that will automatically charge the customer on a schedule</li>
+        <li>Customer needs to approve and set up payment method for recurring charges</li>
+        <li>After approval, payments will be automatically processed based on the billing cycle</li>
+        <li>You'll receive webhook notifications for each payment</li>
+      </ul>
+    </div>
+
+    <div class="form-group">
+      <label for="apiBase">API Base URL:</label>
+      <input type="text" id="apiBase" value="http://localhost:3000/api/v1" />
+    </div>
+
+    <div class="form-group">
+      <label for="authToken">Authorization Token:</label>
+      <input type="text" id="authToken" placeholder="Bearer YOUR_TOKEN" value="Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6NywiZW1haWwiOiJvbUBnb3VuaWNyZXcuY29tIiwidGVuYW50X2lkIjo2LCJ0d29mYV9lbmFibGVkIjpmYWxzZSwicm9sZSI6ImFkbWluIiwicGVybWlzc2lvbnMiOlsidXNlcnM6Y3JlYXRlIiwidXNlcnM6cmVhZCIsInVzZXJzOnVwZGF0ZSIsInVzZXJzOmRlbGV0ZSIsInVzZXJzOmxpc3QiLCJ1c2VyczppbnZpdGUiLCJyb2xlczpjcmVhdGUiLCJyb2xlczpyZWFkIiwicm9sZXM6dXBkYXRlIiwicm9sZXM6ZGVsZXRlIiwicm9sZXM6bGlzdCIsInJvbGVzOmFzc2lnbiIsInBlcm1pc3Npb25zOmxpc3QiLCJwZXJtaXNzaW9uczpyZWFkIiwicGVybWlzc2lvbnM6c3luYyIsInRlbmFudHM6cmVhZCIsInRlbmFudHM6dXBkYXRlIiwidGVuYW50czpjcmVhdGVfc3VidGVuYW50IiwidGVuYW50czpzdXNwZW5kIiwidGVuYW50czphY3RpdmF0ZSIsInN1YnNjcmlwdGlvbnM6Y3JlYXRlIiwic3Vic2NyaXB0aW9uczpyZWFkIiwic3Vic2NyaXB0aW9uczp1cGRhdGUiLCJzdWJzY3JpcHRpb25zOm1hbmFnZSIsImJpbGxpbmc6cmVhZCIsImJpbGxpbmc6bWFuYWdlIiwiaW52aXRhdGlvbnM6Y3JlYXRlIiwiaW52aXRhdGlvbnM6cmVhZCIsImludml0YXRpb25zOnVwZGF0ZSIsImludml0YXRpb25zOmRlbGV0ZSIsImludml0YXRpb25zOnJlc2VuZCIsImF1ZGl0X2xvZ3M6cmVhZCIsImF1ZGl0X2xvZ3M6ZXhwb3J0Iiwic2V0dGluZ3M6cmVhZCIsInNldHRpbmdzOnVwZGF0ZSIsInJiYWM6cmVhZCIsInJiYWM6dXBkYXRlIiwiZmlsZXM6dXBsb2FkIiwiZmlsZXM6ZGVsZXRlIiwicmVwb3J0czpyZWFkIiwicmVwb3J0czpleHBvcnQiLCJtZTpyZWFkIiwibWU6dXBkYXRlIl0sImlhdCI6MTc2Mzc5NDcyNiwiZXhwIjoxNzY0Mzk5NTI2fQ.rzWIewCH1BFj6IRVDTJw1ijEdcGhJJ5heD1WMjoUZAM" />
+    </div>
+
+    <div class="form-group">
+      <label for="planId">Plan ID:</label>
+      <input type="number" id="planId" value="2" />
+    </div>
+
+    <div class="form-group">
+      <label for="tenantId">Tenant ID:</label>
+      <input type="number" id="tenantId" value="6" />
+    </div>
+
+    <div class="form-group">
+      <label for="customerEmail">Customer Email:</label>
+      <input type="email" id="customerEmail" value="om@gounicrew.com" />
+    </div>
+
+    <div class="form-group">
+      <label for="customerPhone">Customer Phone:</label>
+      <input type="text" id="customerPhone" value="918765342354" />
+    </div>
+
+    <div class="form-group">
+      <label for="provider">Payment Provider:</label>
+      <select id="provider">
+        <option value="cashfree" selected>Cashfree</option>
+        <option value="paypal">PayPal</option>
+        <option value="razorpay">Razorpay</option>
+      </select>
+    </div>
+
+    <button id="createSubscription">1️⃣ Create Recurring Subscription</button>
+    <button id="approvePayment">2️⃣ Approve Payment Setup</button>
+    <button id="getSubscriptionDetails" disabled>3️⃣ Get Subscription Details</button>
+
+    <div id="status"></div>
+
+    <h3>Logs:</h3>
+    <pre id="log">Click "Create Recurring Subscription" to start...</pre>
+  </div>
+
+  <script>
+    const logEl = document.getElementById("log");
+    const statusEl = document.getElementById("status");
+    
+    const log = (m) => {
+      const message = typeof m === 'string' ? m : JSON.stringify(m, null, 2);
+      logEl.textContent = message;
+      console.log(message);
+    };
+
+    const showStatus = (message, type = 'info') => {
+      statusEl.innerHTML = `<div class="status ${type}">${message}</div>`;
+    };
+
+    let subscriptionId = null;
+    let subscriptionSessionId = null;
+    let approvalUrl = null;
+    let subscriptionData = null;
+
+    // Get form values
+    const getApiBase = () => document.getElementById("apiBase").value;
+    const getAuthToken = () => document.getElementById("authToken").value;
+    const getPlanId = () => parseInt(document.getElementById("planId").value);
+    const getTenantId = () => parseInt(document.getElementById("tenantId").value);
+    const getCustomerEmail = () => document.getElementById("customerEmail").value;
+    const getCustomerPhone = () => document.getElementById("customerPhone").value;
+    const getProvider = () => document.getElementById("provider").value;
+
+    // Create recurring subscription
+    document.getElementById("createSubscription").onclick = async () => {
+      try {
+        log("Creating recurring subscription...");
+        showStatus("Creating recurring subscription...", "info");
+
+        const apiBase = getApiBase();
+        const authToken = getAuthToken();
+        const planId = getPlanId();
+        const tenantId = getTenantId();
+        const customerEmail = getCustomerEmail();
+        const customerPhone = getCustomerPhone();
+        const provider = getProvider();
+
+        const response = await fetch(`${apiBase}/recurring-payments/create`, {
+          method: "POST",
+          headers: {
+            "accept": "application/json",
+            "Content-Type": "application/json",
+            "Authorization": authToken
+          },
+          body: JSON.stringify({
+            plan_id: planId,
+            tenant_id: tenantId,
+            provider: provider,
+            customer_email: customerEmail,
+            customer_phone: customerPhone
+          })
+        });
+
+        const data = await response.json();
+        log(data);
+
+        if (data.success && data.subscription_id) {
+          subscriptionId = data.subscription_id;
+          subscriptionSessionId = data.subscription_session_id;
+          subscriptionData = data;
+          
+          // Try to get approval URL from response
+          approvalUrl = data.approval_url || data.auth_link || data.payment_link;
+          
+          if (approvalUrl) {
+            showStatus(`✅ Subscription created! Subscription ID: ${subscriptionId}`, "success");
+            document.getElementById("approvePayment").disabled = false;
+            log(`✅ Subscription created successfully!\nSubscription ID: ${subscriptionId}\nApproval URL: ${approvalUrl}`);
+          } else {
+            showStatus(`⚠️ Subscription created but no approval URL found. Subscription ID: ${subscriptionId}`, "info");
+            log(`⚠️ Subscription created but approval URL not in response. Trying to fetch subscription details...`);
+            
+            // Try to fetch subscription details to get approval URL
+            try {
+              const detailsResponse = await fetch(`${apiBase}/recurring-payments/subscription/${provider}/${subscriptionId}`, {
+                method: "GET",
+                headers: {
+                  "accept": "application/json",
+                  "Authorization": authToken
+                }
+              });
+              
+              const detailsData = await detailsResponse.json();
+              log("Subscription details response:", detailsData);
+              
+              if (detailsData.approval_url || detailsData.auth_link || detailsData.payment_link) {
+                approvalUrl = detailsData.approval_url || detailsData.auth_link || detailsData.payment_link;
+                showStatus(`✅ Found approval URL! Subscription ID: ${subscriptionId}`, "success");
+                document.getElementById("approvePayment").disabled = false;
+              } else {
+                showStatus(`⚠️ Approval URL not found. Check server logs for Cashfree response.`, "info");
+              }
+            } catch (err) {
+              log("Error fetching subscription details: " + err.message);
+            }
+          }
+          
+          document.getElementById("getSubscriptionDetails").disabled = false;
+        } else {
+          showStatus("❌ Failed to create subscription: " + (data.message || "Unknown error"), "error");
+          log("Failed: " + JSON.stringify(data, null, 2));
+        }
+      } catch (error) {
+        showStatus("❌ Error: " + error.message, "error");
+        log("Error: " + error.message);
+        console.error(error);
+      }
+    };
+
+    // Approve payment setup using Cashfree SDK
+    document.getElementById("approvePayment").onclick = async () => {
+      try {
+        if (!subscriptionId) {
+          alert("No subscription ID found! Please create a subscription first.");
+          return;
+        }
+
+        // For Cashfree, use the SDK for payment approval
+        if (getProvider() === 'cashfree') {
+          // Check if we have payment_session_id (preferred for SDK)
+          if (subscriptionData && subscriptionData.payment_session_id) {
+            log("Using payment_session_id with Cashfree SDK...");
+            showStatus("Opening Cashfree payment page using SDK...", "info");
+
+            const cashfree = Cashfree({
+              mode: "sandbox" // Change to "production" for live
+            });
+
+            const checkoutOptions = {
+              paymentSessionId: subscriptionData.payment_session_id,
+              returnUrl: `${window.location.origin}/recurring-payment/success?subscription_id=${subscriptionId}&provider=cashfree`,
+              redirectTarget: "_modal" // Opens in modal, use "_self" for full page
+            };
+
+            log("Cashfree SDK checkout options: " + JSON.stringify(checkoutOptions, null, 2));
+
+            cashfree.checkout(checkoutOptions).then((result) => {
+              if (result.error) {
+                log("Payment Error: " + JSON.stringify(result.error, null, 2));
+                showStatus("❌ Payment Error: " + (result.error.message || JSON.stringify(result.error)), "error");
+              } else if (result.redirect) {
+                log("Payment initiated, redirecting...");
+                showStatus("Payment initiated, redirecting...", "info");
+              } else if (result.paymentDetails) {
+                log("Payment approved! Details: " + JSON.stringify(result.paymentDetails, null, 2));
+                showStatus("✅ Payment approved successfully!", "success");
+              } else {
+                log("Checkout result: " + JSON.stringify(result, null, 2));
+                showStatus("Payment checkout completed. Check logs for details.", "info");
+              }
+            }).catch((error) => {
+              log("Payment failed or cancelled: " + JSON.stringify(error, null, 2));
+              showStatus("❌ Payment failed or cancelled: " + error.message, "error");
+            });
+            return;
+          }
+
+          // If we have subscription_session_id, try to create a payment session or use alternative method
+          if (subscriptionSessionId) {
+            log("Attempting to create payment session from subscription...");
+            showStatus("Creating payment session for subscription approval...", "info");
+
+            // Try to fetch subscription details to get payment_session_id or create one
+            try {
+              const apiBase = getApiBase();
+              const authToken = getAuthToken();
+              const provider = getProvider();
+
+              // First, try to get subscription details which might have payment_session_id
+              const detailsResponse = await fetch(`${apiBase}/recurring-payments/subscription/${provider}/${subscriptionId}`, {
+                method: "GET",
+                headers: {
+                  "accept": "application/json",
+                  "Authorization": authToken
+                }
+              });
+              
+              const detailsData = await detailsResponse.json();
+              log("Subscription details: " + JSON.stringify(detailsData, null, 2));
+
+              // Check if subscription details have payment_session_id
+              if (detailsData.payment_session_id) {
+                log("Found payment_session_id in subscription details, using SDK...");
+                const cashfree = Cashfree({ mode: "sandbox" });
+                
+                const checkoutOptions = {
+                  paymentSessionId: detailsData.payment_session_id,
+                  returnUrl: `${window.location.origin}/recurring-payment/success?subscription_id=${subscriptionId}&provider=cashfree`,
+                  redirectTarget: "_modal"
+                };
+
+                cashfree.checkout(checkoutOptions).then((result) => {
+                  if (result.error) {
+                    log("Payment Error: " + JSON.stringify(result.error, null, 2));
+                    showStatus("❌ Payment Error: " + result.error.message, "error");
+                  } else if (result.redirect) {
+                    log("Payment initiated, redirecting...");
+                    showStatus("Payment initiated, redirecting...", "info");
+                  } else if (result.paymentDetails) {
+                    log("Payment approved! Details: " + JSON.stringify(result.paymentDetails, null, 2));
+                    showStatus("✅ Payment approved successfully!", "success");
+                  }
+                }).catch((error) => {
+                  log("Payment failed or cancelled: " + JSON.stringify(error, null, 2));
+                  showStatus("❌ Payment failed or cancelled", "error");
+                });
+                return;
+              }
+
+              // If no payment_session_id, try using approval URL from details
+              if (detailsData.approval_url || detailsData.auth_link || detailsData.payment_link) {
+                const urlToUse = detailsData.approval_url || detailsData.auth_link || detailsData.payment_link;
+                log("Redirecting to approval URL from subscription details: " + urlToUse);
+                showStatus("Redirecting to Cashfree approval page...", "info");
+                window.location.href = urlToUse;
+                return;
+              }
+            } catch (err) {
+              log("Error fetching subscription details: " + err.message);
+            }
+
+            // Last resort: Try to use subscription_session_id with SDK (might not work)
+            log("Attempting to use subscriptionSessionId with Cashfree SDK (experimental)...");
+            showStatus("Trying alternative SDK method...", "info");
+
+            const cashfree = Cashfree({ mode: "sandbox" });
+            
+            // Try using subscriptionSessionId as paymentSessionId (might work in some SDK versions)
+            try {
+              const checkoutOptions = {
+                paymentSessionId: subscriptionSessionId, // Try using subscriptionSessionId as paymentSessionId
+                returnUrl: `${window.location.origin}/recurring-payment/success?subscription_id=${subscriptionId}&provider=cashfree`,
+                redirectTarget: "_modal"
+              };
+
+              cashfree.checkout(checkoutOptions).then((result) => {
+                if (result.error) {
+                  // If this fails, redirect to URL
+                  log("SDK method failed, redirecting to URL: " + JSON.stringify(result.error, null, 2));
+                  const mode = "sandbox";
+                  const approvalBaseUrl = mode === 'production' 
+                    ? 'https://www.cashfree.com/pg/subscription' 
+                    : 'https://sandbox.cashfree.com/pg/subscription';
+                  const approvalUrl = `${approvalBaseUrl}/${subscriptionSessionId}`;
+                  window.location.href = approvalUrl;
+                } else if (result.redirect) {
+                  log("Payment initiated via SDK, redirecting...");
+                  showStatus("Payment initiated, redirecting...", "info");
+                } else if (result.paymentDetails) {
+                  log("Payment approved! Details: " + JSON.stringify(result.paymentDetails, null, 2));
+                  showStatus("✅ Payment approved successfully!", "success");
+                }
+              }).catch((error) => {
+                // Fallback to URL redirect
+                log("SDK failed, falling back to URL redirect: " + error.message);
+                const mode = "sandbox";
+                const approvalBaseUrl = mode === 'production' 
+                  ? 'https://www.cashfree.com/pg/subscription' 
+                  : 'https://sandbox.cashfree.com/pg/subscription';
+                const approvalUrl = `${approvalBaseUrl}/${subscriptionSessionId}`;
+                log("Redirecting to: " + approvalUrl);
+                window.location.href = approvalUrl;
+              });
+            } catch (sdkError) {
+              log("SDK initialization error: " + sdkError.message);
+              // Fallback to URL redirect
+              const mode = "sandbox";
+              const approvalBaseUrl = mode === 'production' 
+                ? 'https://www.cashfree.com/pg/subscription' 
+                : 'https://sandbox.cashfree.com/pg/subscription';
+              const approvalUrl = `${approvalBaseUrl}/${subscriptionSessionId}`;
+              log("Redirecting to approval URL: " + approvalUrl);
+              window.location.href = approvalUrl;
+            }
+            return;
+          }
+
+          // If we have a direct approval URL, use it
+          if (approvalUrl && approvalUrl.startsWith('http') && !approvalUrl.startsWith('SDK_REQUIRED')) {
+            log("Redirecting to approval URL: " + approvalUrl);
+            showStatus("Redirecting to Cashfree approval page...", "info");
+            window.location.href = approvalUrl;
+            return;
+          }
+
+          alert("No payment_session_id or subscription_session_id found. Please check the subscription response.");
+          log("Subscription data: " + JSON.stringify(subscriptionData, null, 2));
+        } else {
+          // For other providers (PayPal, Razorpay), redirect to approval URL
+          if (approvalUrl) {
+            log(`Redirecting to approval URL: ${approvalUrl}`);
+            window.location.href = approvalUrl;
+          } else {
+            alert("Approval URL not found. Please check the subscription response.");
+          }
+        }
+      } catch (error) {
+        showStatus("❌ Error: " + error.message, "error");
+        log("Error: " + error.message);
+        console.error(error);
+      }
+    };
+
+    // Get subscription details
+    document.getElementById("getSubscriptionDetails").onclick = async () => {
+      try {
+        if (!subscriptionId) {
+          alert("No subscription ID found!");
+          return;
+        }
+
+        log("Fetching subscription details...");
+        showStatus("Fetching subscription details...", "info");
+
+        const apiBase = getApiBase();
+        const authToken = getAuthToken();
+        const provider = getProvider();
+
+        const response = await fetch(`${apiBase}/recurring-payments/subscription/${provider}/${subscriptionId}`, {
+          method: "GET",
+          headers: {
+            "accept": "application/json",
+            "Authorization": authToken
+          }
+        });
+
+        const data = await response.json();
+        log("Subscription Details:\n" + JSON.stringify(data, null, 2));
+        
+        if (data.approval_url || data.auth_link || data.payment_link) {
+          approvalUrl = data.approval_url || data.auth_link || data.payment_link;
+          showStatus("✅ Found approval URL!", "success");
+          document.getElementById("approvePayment").disabled = false;
+        } else {
+          showStatus("⚠️ Approval URL not found in subscription details", "info");
+        }
+      } catch (error) {
+        showStatus("❌ Error: " + error.message, "error");
+        log("Error: " + error.message);
+        console.error(error);
+      }
+    };
+
+    // Check URL parameters for callback
+    const urlParams = new URLSearchParams(window.location.search);
+    const callbackStatus = urlParams.get('status');
+    const callbackSubscriptionId = urlParams.get('subscription_id');
+    
+    if (callbackStatus && callbackSubscriptionId) {
+      log(`Payment callback received:\nStatus: ${callbackStatus}\nSubscription ID: ${callbackSubscriptionId}`);
+      if (callbackStatus === 'success') {
+        showStatus("✅ Payment approved successfully! Subscription is now active.", "success");
+      } else {
+        showStatus("❌ Payment approval failed or was cancelled.", "error");
+      }
+    }
+  </script>
+</body>
+</html>
+

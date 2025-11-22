@@ -669,9 +669,16 @@ const logout = async (req, res) => {
     if (refreshToken) {
       // Revoke the specific refresh token
       await revokeRefreshToken(refreshToken);
-    } else if (req.user && req.user.id) {
-      // Revoke all refresh tokens for this user
+    }
+
+    if (req.user && req.user.id) {
+      // Revoke all refresh tokens for this user (covers primary session)
       await revokeAllUserTokens(req.user.id);
+
+      Promise.allSettled([
+        invalidateLoginUserCache(req.user.email),
+        invalidateAccessSnapshot(req.user.id)
+      ]).catch(() => {});
     }
     
     return res.status(200).json({ 

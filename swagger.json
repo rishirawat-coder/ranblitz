@@ -90,6 +90,10 @@
     {
       "name": "Media Assets",
       "description": "Upload and organize media files, including metadata and rights management"
+    },
+    {
+      "name": "Recurring Payments",
+      "description": "Recurring subscription payment management endpoints for PayPal, Cashfree, and Razorpay"
     }
   ],
   "paths": {
@@ -1946,6 +1950,152 @@
           "404": {"description": "Subscription not found", "schema": {"$ref": "#/definitions/Error"}},
           "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
           "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/recurring-payments/create": {
+      "post": {
+        "tags": ["Recurring Payments"],
+        "summary": "Create recurring subscription",
+        "description": "Creates a recurring subscription at the payment gateway (PayPal, Cashfree, or Razorpay). The gateway manages the subscription and automatically processes payments. After the user approves the payment, webhooks will activate the subscription. Returns approval URL for user to complete payment setup.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [{
+          "in": "body",
+          "name": "body",
+          "required": true,
+          "schema": {"$ref": "#/definitions/CreateRecurringSubscriptionRequest"}
+        }],
+        "responses": {
+          "200": {
+            "description": "Recurring subscription created successfully. User needs to complete payment approval.",
+            "schema": {"$ref": "#/definitions/CreateRecurringSubscriptionResponse"}
+          },
+          "400": {"description": "Validation error, plan not found, plan inactive, or invalid provider", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Plan or tenant not found", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error or gateway subscription creation failed", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/recurring-payments/subscription/{provider}/{subscriptionId}": {
+      "get": {
+        "tags": ["Recurring Payments"],
+        "summary": "Get recurring subscription details",
+        "description": "Retrieves subscription details from the payment gateway for a specific recurring subscription.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "provider", "in": "path", "type": "string", "enum": ["paypal", "cashfree", "razorpay"], "required": true, "description": "Payment provider"},
+          {"name": "subscriptionId", "in": "path", "type": "string", "required": true, "description": "Gateway subscription ID"}
+        ],
+        "responses": {
+          "200": {
+            "description": "Subscription details retrieved successfully",
+            "schema": {"$ref": "#/definitions/RecurringSubscriptionDetailsResponse"}
+          },
+          "400": {"description": "Invalid provider", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Subscription not found", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/recurring-payments/subscription/{provider}/{subscriptionId}/cancel": {
+      "post": {
+        "tags": ["Recurring Payments"],
+        "summary": "Cancel recurring subscription",
+        "description": "Cancels a recurring subscription at the payment gateway and updates the subscription status in the system.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "provider", "in": "path", "type": "string", "enum": ["paypal", "cashfree", "razorpay"], "required": true, "description": "Payment provider"},
+          {"name": "subscriptionId", "in": "path", "type": "string", "required": true, "description": "Gateway subscription ID"}
+        ],
+        "responses": {
+          "200": {
+            "description": "Recurring subscription cancelled successfully",
+            "schema": {"$ref": "#/definitions/CancelRecurringSubscriptionResponse"}
+          },
+          "400": {"description": "Invalid provider", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Subscription not found or does not belong to tenant", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/recurring-payments/history": {
+      "get": {
+        "tags": ["Recurring Payments"],
+        "summary": "Get recurring payment history",
+        "description": "Retrieves payment history for recurring subscriptions. Includes all payment events: subscription creation, successful payments, failed payments, cancellations, etc.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "provider", "in": "query", "type": "string", "enum": ["paypal", "cashfree", "razorpay"], "required": false, "description": "Filter by payment provider"},
+          {"name": "limit", "in": "query", "type": "integer", "default": 50, "required": false, "description": "Number of records to return"},
+          {"name": "offset", "in": "query", "type": "integer", "default": 0, "required": false, "description": "Number of records to skip"}
+        ],
+        "responses": {
+          "200": {
+            "description": "Payment history retrieved successfully",
+            "schema": {"$ref": "#/definitions/RecurringPaymentHistoryResponse"}
+          },
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/recurring-payments/webhooks/paypal": {
+      "post": {
+        "tags": ["Recurring Payments"],
+        "summary": "PayPal webhook endpoint",
+        "description": "Webhook endpoint for PayPal recurring payment events. Handles subscription activation, payment success/failure, and cancellation events. Automatically activates or extends subscriptions when payments are received.",
+        "security": [],
+        "parameters": [{
+          "in": "body",
+          "name": "body",
+          "required": true,
+          "description": "PayPal webhook event payload"
+        }],
+        "responses": {
+          "200": {"description": "Webhook processed successfully"},
+          "401": {"description": "Invalid webhook signature"},
+          "500": {"description": "Webhook processing failed"}
+        }
+      }
+    },
+    "/recurring-payments/webhooks/cashfree": {
+      "post": {
+        "tags": ["Recurring Payments"],
+        "summary": "Cashfree webhook endpoint",
+        "description": "Webhook endpoint for Cashfree recurring payment events. Handles subscription activation, payment success/failure, and cancellation events. Automatically activates or extends subscriptions when payments are received.",
+        "security": [],
+        "parameters": [{
+          "in": "body",
+          "name": "body",
+          "required": true,
+          "description": "Cashfree webhook event payload"
+        }],
+        "responses": {
+          "200": {"description": "Webhook processed successfully"},
+          "401": {"description": "Invalid webhook signature"},
+          "500": {"description": "Webhook processing failed"}
+        }
+      }
+    },
+    "/recurring-payments/webhooks/razorpay": {
+      "post": {
+        "tags": ["Recurring Payments"],
+        "summary": "Razorpay webhook endpoint",
+        "description": "Webhook endpoint for Razorpay recurring payment events. Handles subscription activation, payment success/failure, and cancellation events. Automatically activates or extends subscriptions when payments are received.",
+        "security": [],
+        "parameters": [{
+          "in": "body",
+          "name": "body",
+          "required": true,
+          "description": "Razorpay webhook event payload"
+        }],
+        "responses": {
+          "200": {"description": "Webhook processed successfully"},
+          "401": {"description": "Invalid webhook signature"},
+          "500": {"description": "Webhook processing failed"}
         }
       }
     },
@@ -4316,6 +4466,105 @@
           "type": "string",
           "description": "Error stack trace (development only)"
         }
+      }
+    },
+    "CreateRecurringSubscriptionRequest": {
+      "type": "object",
+      "required": ["plan_id", "provider"],
+      "properties": {
+        "plan_id": {"type": "integer", "description": "Plan ID to subscribe to"},
+        "tenant_id": {"type": "integer", "description": "Tenant ID (optional, uses authenticated user's tenant from token)"},
+        "provider": {
+          "type": "string",
+          "enum": ["paypal", "cashfree", "razorpay"],
+          "description": "Payment provider for recurring subscription"
+        },
+        "customer_email": {"type": "string", "format": "email", "description": "Customer email (optional, uses tenant email if not provided)"},
+        "customer_phone": {"type": "string", "description": "Customer phone number (optional)"}
+      }
+    },
+    "CreateRecurringSubscriptionResponse": {
+      "type": "object",
+      "properties": {
+        "success": {"type": "boolean", "example": true},
+        "provider": {"type": "string", "enum": ["paypal", "cashfree", "razorpay"], "example": "paypal"},
+        "message": {"type": "string", "example": "Recurring subscription created successfully. Complete payment approval to activate."},
+        "subscription_id": {"type": "string", "description": "Gateway subscription ID", "example": "I-BW452GLLEP1G"},
+        "plan_id": {"type": "integer", "example": 2},
+        "plan_name": {"type": "string", "example": "Pro Plan"},
+        "amount": {"type": "number", "format": "float", "description": "Payment amount in provider currency", "example": 29.99},
+        "currency": {"type": "string", "description": "Payment currency", "example": "USD"},
+        "original_amount": {"type": "number", "format": "float", "description": "Original amount in plan currency", "example": 29.99},
+        "original_currency": {"type": "string", "description": "Original currency from plan", "example": "USD"},
+        "approval_url": {"type": "string", "format": "uri", "description": "URL for user to approve and complete payment setup", "example": "https://www.sandbox.paypal.com/webapps/billing/subscriptions?ba_token=..."},
+        "payment_mode": {"type": "string", "example": "Recurring"}
+      }
+    },
+    "RecurringSubscriptionDetailsResponse": {
+      "type": "object",
+      "properties": {
+        "success": {"type": "boolean", "example": true},
+        "subscription": {
+          "type": "object",
+          "description": "Subscription details from payment gateway",
+          "properties": {
+            "id": {"type": "string", "description": "Gateway subscription ID"},
+            "status": {"type": "string", "description": "Subscription status (ACTIVE, CANCELLED, etc.)"},
+            "plan_id": {"type": "string", "description": "Gateway plan ID"},
+            "start_time": {"type": "string", "format": "date-time", "description": "Subscription start time"},
+            "next_billing_time": {"type": "string", "format": "date-time", "description": "Next billing date"},
+            "billing_info": {"type": "object", "description": "Billing information"},
+            "subscriber": {"type": "object", "description": "Subscriber details"}
+          }
+        }
+      }
+    },
+    "CancelRecurringSubscriptionResponse": {
+      "type": "object",
+      "properties": {
+        "success": {"type": "boolean", "example": true},
+        "message": {"type": "string", "example": "Recurring subscription cancelled successfully"}
+      }
+    },
+    "RecurringPaymentTransaction": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "integer", "description": "Transaction ID"},
+        "tenant_id": {"type": "integer", "description": "Tenant ID"},
+        "subscription_id": {"type": "integer", "description": "Associated subscription ID"},
+        "provider": {"type": "string", "enum": ["paypal", "cashfree", "razorpay"], "description": "Payment provider"},
+        "transaction_type": {
+          "type": "string",
+          "enum": ["subscription_created", "payment_success", "payment_failed", "subscription_cancelled", "subscription_paused", "subscription_resumed", "refund"],
+          "description": "Type of transaction event"
+        },
+        "gateway_subscription_id": {"type": "string", "description": "Gateway subscription ID"},
+        "gateway_payment_id": {"type": "string", "description": "Gateway payment ID"},
+        "gateway_order_id": {"type": "string", "description": "Gateway order ID"},
+        "amount": {"type": "number", "format": "float", "description": "Payment amount"},
+        "currency": {"type": "string", "description": "Payment currency"},
+        "status": {"type": "string", "description": "Payment status"},
+        "billing_cycle": {"type": "string", "enum": ["Monthly", "Yearly"], "description": "Billing cycle"},
+        "next_billing_date": {"type": "string", "format": "date-time", "description": "Next scheduled billing date"},
+        "payment_response": {"type": "object", "description": "Full payment response from provider"},
+        "error_response": {"type": "object", "description": "Error response if payment failed"},
+        "metadata": {"type": "object", "description": "Additional metadata"},
+        "created_at": {"type": "string", "format": "date-time", "description": "Transaction creation timestamp"},
+        "updated_at": {"type": "string", "format": "date-time", "description": "Transaction update timestamp"}
+      }
+    },
+    "RecurringPaymentHistoryResponse": {
+      "type": "object",
+      "properties": {
+        "success": {"type": "boolean", "example": true},
+        "transactions": {
+          "type": "array",
+          "items": {"$ref": "#/definitions/RecurringPaymentTransaction"},
+          "description": "List of recurring payment transactions"
+        },
+        "total": {"type": "integer", "description": "Total number of transactions"},
+        "limit": {"type": "integer", "description": "Number of records returned"},
+        "offset": {"type": "integer", "description": "Number of records skipped"}
       }
     }
   }

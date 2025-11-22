@@ -535,31 +535,31 @@ const deleteComment = async (commentId, tenantId, cascade = false) => {
     let deletedCount = 0;
     let idsToDelete = [];
 
-    const [descendantIds] = await sequelize.query(
-      `
-      WITH RECURSIVE comment_tree AS (
-        SELECT comment_id, parent_comment_id
-        FROM comments
-        WHERE comment_id = :commentId AND tenant_id = :tenantId
-        
-        UNION ALL
-        
-        SELECT c.comment_id, c.parent_comment_id
-        FROM comments c
-        INNER JOIN comment_tree ct ON c.parent_comment_id = ct.comment_id
-        WHERE c.tenant_id = :tenantId
-      )
-      SELECT comment_id FROM comment_tree
-      `,
-      {
-        replacements: { commentId: Number(commentId), tenantId: Number(tenantId) },
-        type: sequelize.QueryTypes.SELECT,
-        transaction
-      }
-    );
+      const [descendantIds] = await sequelize.query(
+        `
+        WITH RECURSIVE comment_tree AS (
+          SELECT comment_id, parent_comment_id
+          FROM comments
+          WHERE comment_id = :commentId AND tenant_id = :tenantId
+          
+          UNION ALL
+          
+          SELECT c.comment_id, c.parent_comment_id
+          FROM comments c
+          INNER JOIN comment_tree ct ON c.parent_comment_id = ct.comment_id
+          WHERE c.tenant_id = :tenantId
+        )
+        SELECT comment_id FROM comment_tree
+        `,
+        {
+          replacements: { commentId: Number(commentId), tenantId: Number(tenantId) },
+          type: sequelize.QueryTypes.SELECT,
+          transaction
+        }
+      );
 
-    idsToDelete = descendantIds.map((row) => row.comment_id);
-    deletedCount = idsToDelete.length;
+      idsToDelete = descendantIds.map((row) => row.comment_id);
+      deletedCount = idsToDelete.length;
 
     if (idsToDelete.length === 0) {
       return { deletedCount: 0, cascade: true };

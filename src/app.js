@@ -59,7 +59,14 @@ const allowedOrigins = [
   "https://hrms.gounicrew.com"
 ];
 
-app.use(cors());
+// Configure CORS with explicit options
+// CORS middleware automatically handles OPTIONS preflight requests
+app.use(cors({
+  origin: '*', // Allow all origins
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  credentials: false
+}));
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -110,7 +117,15 @@ app.use(
 );
 app.use(['/api/media/assets'], tenantTimezoneResponseMiddleware);
 
-// Error handling
+// Error handling - ensure CORS headers are set before error handlers
+app.use((err, req, res, next) => {
+  // Set CORS headers immediately on any error
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS, PATCH');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+  next(err);
+});
+
 app.use(notFound);
 app.use(errorLogger);
 app.use(errorHandler);
