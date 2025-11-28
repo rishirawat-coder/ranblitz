@@ -64,6 +64,11 @@ const PERMISSION_GROUPS = {
     name: 'Self Service',
     description: 'Personal profile and account actions.'
   },
+  SOCIAL: {
+    code: 'social',
+    name: 'Social Integrations',
+    description: 'Manage connected social profiles, channels and analytics.'
+  },
   SYSTEM: {
     code: 'system',
     name: 'System Operations',

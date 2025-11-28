@@ -94,6 +94,10 @@
     {
       "name": "Recurring Payments",
       "description": "Recurring subscription payment management endpoints for PayPal, Cashfree, and Razorpay"
+    },
+    {
+      "name": "Social Integrations",
+      "description": "Late profile, channel, publishing, and analytics endpoints"
     }
   ],
   "paths": {
@@ -3301,6 +3305,738 @@
           "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}}
         }
       }
+    },
+    "/social/profiles": {
+      "get": {
+        "tags": ["Social Integrations"],
+        "summary": "Get all Late profiles for tenant",
+        "description": "Retrieves all Late profiles stored in the database for the authenticated tenant.",
+        "security": [{"BearerAuth": []}],
+        "responses": {
+          "200": {
+            "description": "Profiles retrieved",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "data": {
+                  "type": "array",
+                  "items": {"$ref": "#/definitions/LateProfile"}
+                }
+              }
+            }
+          },
+          "400": {"description": "Tenant ID missing", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "post": {
+        "tags": ["Social Integrations"],
+        "summary": "Create a Late profile",
+        "description": "Creates a Late profile (workspace) that can hold channel connections for a tenant. The profile is stored both in Late's system and in the local database.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": {"$ref": "#/definitions/SocialProfileRequest"}
+          }
+        ],
+        "responses": {
+          "201": {"description": "Profile created", "schema": {"$ref": "#/definitions/SocialProfileResponse"}},
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Late API error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/social/profiles/{id}": {
+      "get": {
+        "tags": ["Social Integrations"],
+        "summary": "Get a specific Late profile",
+        "description": "Retrieves a specific Late profile by ID, including its connected accounts.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "description": "Local profile ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profile retrieved",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "data": {"$ref": "#/definitions/LateProfile"}
+              }
+            }
+          },
+          "404": {"description": "Profile not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "delete": {
+        "tags": ["Social Integrations"],
+        "summary": "Delete a Late profile",
+        "description": "Deletes a Late profile from both Late API and local database. Also marks related accounts as inactive.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "description": "Local profile ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profile deleted",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "message": {"type": "string", "example": "Profile deleted successfully"}
+              }
+            }
+          },
+          "404": {"description": "Profile not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/social/profiles/{profileId}/accounts": {
+      "get": {
+        "tags": ["Social Integrations"],
+        "summary": "Get all accounts for a profile",
+        "description": "Retrieves all connected accounts for a specific Late profile.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "profileId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "description": "Local profile ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accounts retrieved",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "data": {
+                  "type": "array",
+                  "items": {"$ref": "#/definitions/LateAccount"}
+                }
+              }
+            }
+          },
+          "404": {"description": "Profile not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/social/connect/{platform}": {
+      "get": {
+        "tags": ["Social Integrations"],
+        "summary": "Initiate OAuth connection for a platform",
+        "description": "Initiates OAuth connection flow for a specific platform. Returns redirect URL or authUrl (in headless mode). By default, users are redirected to the dashboard after connecting. Use redirect_url to redirect to your own application.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "Social platform (twitter, instagram, linkedin, facebook, reddit, etc.)",
+            "example": "twitter"
+          },
+          {
+            "name": "profileId",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Profile ID to connect the account to"
+          },
+          {
+            "name": "redirect_url",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "uri",
+            "description": "Custom URL to redirect to after OAuth completion"
+          },
+          {
+            "name": "headless",
+            "in": "query",
+            "required": false,
+            "type": "boolean",
+            "description": "Enable headless mode for white-label OAuth UI (returns authUrl instead of redirecting)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OAuth connection initiated",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "message": {"type": "string", "example": "OAuth connection initiated"},
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "authUrl": {"type": "string", "format": "uri", "description": "OAuth URL (headless mode only)"}
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Late API error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "post": {
+        "tags": ["Social Integrations"],
+        "summary": "Complete OAuth token exchange (Server-side only)",
+        "description": "Completes the OAuth token exchange manually for server-side OAuth flows. **Note:** For standard OAuth redirect flow, use GET /connect/:platform with redirect_url and handle the callback at GET /connect/:platform/callback. This POST endpoint is only needed if you're handling OAuth code/state manually.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "Social platform",
+            "example": "twitter"
+          },
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": {"$ref": "#/definitions/SocialCompleteConnectionRequest"}
+          }
+        ],
+        "responses": {
+          "200": {"description": "Channel connected", "schema": {"$ref": "#/definitions/SocialChannelResponse"}},
+          "400": {"description": "Validation error or missing code parameter", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Late API error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/social/connect/{platform}/callback": {
+      "get": {
+        "tags": ["Social Integrations"],
+        "summary": "Handle OAuth callback",
+        "description": "Handles the OAuth redirect callback from Late API. When using redirect_url in the initiate endpoint, Late redirects users here after successful OAuth with connection details. The connection is already complete in Late's system - this endpoint stores it in our database.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "Social platform",
+            "example": "instagram"
+          },
+          {
+            "name": "connected",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Platform name (from Late redirect)",
+            "example": "instagram"
+          },
+          {
+            "name": "profileId",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Profile ID the account was connected to (from Late redirect)"
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Connected account username (from Late redirect)"
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Late account ID (from Late redirect)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connection callback handled successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "message": {"type": "string", "example": "Channel connected successfully"},
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "platform": {"type": "string", "example": "instagram"},
+                    "profileId": {"type": "string"},
+                    "username": {"type": "string"},
+                    "accountId": {"type": "string"}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid callback - connection parameters missing", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/social/connect/bluesky/credentials": {
+      "post": {
+        "tags": ["Social Integrations"],
+        "summary": "Connect Bluesky using credentials",
+        "description": "Connects Bluesky account using identifier and app password.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": {"$ref": "#/definitions/SocialBlueskyCredentialsRequest"}
+          }
+        ],
+        "responses": {
+          "200": {"description": "Bluesky account connected", "schema": {"$ref": "#/definitions/SocialChannelResponse"}},
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Late API error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/social/connect/linkedin/select-organization": {
+      "post": {
+        "tags": ["Social Integrations"],
+        "summary": "Select LinkedIn organization",
+        "description": "Select LinkedIn personal vs organization after OAuth; optionally provide organization details.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": {"$ref": "#/definitions/SocialLinkedInOrgRequest"}
+          }
+        ],
+        "responses": {
+          "200": {"description": "LinkedIn organization selected", "schema": {"$ref": "#/definitions/SocialChannelResponse"}},
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Late API error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/social/accounts": {
+      "get": {
+        "tags": ["Social Integrations"],
+        "summary": "Get all Late accounts for tenant",
+        "description": "Retrieves all connected social media accounts stored in the database for the authenticated tenant. Supports optional filtering by profileId, platform, and is_active status.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "profileId",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Filter by Late profile ID"
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Filter by platform (instagram, linkedin, twitter, etc.)"
+          },
+          {
+            "name": "is_active",
+            "in": "query",
+            "required": false,
+            "type": "boolean",
+            "description": "Filter by active status"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accounts retrieved",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "data": {
+                  "type": "array",
+                  "items": {"$ref": "#/definitions/LateAccount"}
+                }
+              }
+            }
+          },
+          "400": {"description": "Tenant ID missing", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/social/accounts/{accountId}": {
+      "get": {
+        "tags": ["Social Integrations"],
+        "summary": "Get a specific Late account",
+        "description": "Retrieves a specific connected account by local ID.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "description": "Local account ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account retrieved",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "data": {"$ref": "#/definitions/LateAccount"}
+              }
+            }
+          },
+          "404": {"description": "Account not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "put": {
+        "tags": ["Social Integrations"],
+        "summary": "Update account metadata",
+        "description": "Updates an existing social account's metadata (username, displayName, etc.) in both Late API and local database.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "Late account identifier"
+          },
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": {"$ref": "#/definitions/SocialUpdateAccountRequest"}
+          }
+        ],
+        "responses": {
+          "200": {"description": "Account updated", "schema": {"$ref": "#/definitions/SocialChannelResponse"}},
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Account not found", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Late API error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "delete": {
+        "tags": ["Social Integrations"],
+        "summary": "Disconnect account",
+        "description": "Disconnects a social media account from its profile in both Late API and local database.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "Late account identifier"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account disconnected",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "message": {"type": "string", "example": "Account disconnected successfully"}
+              }
+            }
+          },
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Account not found", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Late API error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/social/profiles/{profileId}/clone-connection": {
+      "post": {
+        "tags": ["Social Integrations"],
+        "summary": "Clone connection from another profile",
+        "description": "Import an existing connection from another profile to the target profile. Useful for reusing OAuth tokens while targeting different pages (Facebook) or organizations (LinkedIn). Perfect for managing multiple brands with the same underlying social media accounts.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "profileId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "Target profile ID to clone connection to"
+          },
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": {"$ref": "#/definitions/SocialCloneConnectionRequest"}
+          }
+        ],
+        "responses": {
+          "200": {"description": "Connection cloned", "schema": {"$ref": "#/definitions/SocialChannelResponse"}},
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Late API error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/social/posts": {
+      "get": {
+        "tags": ["Social Integrations"],
+        "summary": "Get all Late posts for tenant",
+        "description": "Retrieves all posts stored in the database for the authenticated tenant. Supports optional filtering by profileId and status.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "profileId",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Filter by Late profile ID"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Filter by post status (scheduled, publishing, published, failed)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Posts retrieved",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "data": {
+                  "type": "array",
+                  "items": {"$ref": "#/definitions/LatePost"}
+                }
+              }
+            }
+          },
+          "400": {"description": "Tenant ID missing", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Internal server error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      },
+      "post": {
+        "tags": ["Social Integrations"],
+        "summary": "Schedule a post via Late",
+        "description": "Schedules an existing post (created via /posts endpoint) through Late API to publish on connected social platforms. The post must be created first in your system using the /posts endpoint, then you can schedule it here by providing the postId.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["postId"],
+              "properties": {
+                "postId": {
+                  "type": "integer",
+                  "description": "Post ID from your system (created via /posts endpoint)",
+                  "example": 123
+                },
+                "scheduledFor": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "Scheduled publish time (ISO8601). If not provided, uses the post's scheduled_time.",
+                  "example": "2024-01-15T19:00:00Z"
+                },
+                "accountIds": {
+                  "type": "object",
+                  "description": "Mapping of platform names to Late account IDs. If not provided, uses platforms from the post.",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "example": {
+                    "instagram": "account_id_123",
+                    "linkedin": "account_id_456"
+                  }
+                },
+                "mediaItems": {
+                  "type": "array",
+                  "description": "Media items to attach (if not already in post)",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {"type": "string", "enum": ["image", "video"]},
+                      "url": {"type": "string", "format": "uri"}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Post scheduled successfully",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "message": {"type": "string", "example": "Post scheduled successfully via Late"},
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "postId": {"type": "integer", "description": "Your post ID"},
+                    "latePostId": {"type": "string", "description": "Late API post identifier"},
+                    "localLatePostId": {"type": "integer", "description": "Local Late post reference ID"}
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {"description": "Validation error or postId missing", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Post not found", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Late API error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/social/posts/{postId}": {
+      "get": {
+        "tags": ["Social Integrations"],
+        "summary": "Get Late post status",
+        "description": "Retrieves the current status of a post scheduled through Late. Checks local database first, then updates from Late API.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "Local post ID (integer) or Late post identifier"
+          }
+        ],
+        "responses": {
+          "200": {"description": "Status retrieved", "schema": {"$ref": "#/definitions/SocialPostStatusResponse"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Post not found", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Late API error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/social/posts/{postId}/reschedule": {
+      "put": {
+        "tags": ["Social Integrations"],
+        "summary": "Reschedule a post",
+        "description": "Reschedules a post to a new time. Updates both Late API and local database.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "Local post ID (integer) or Late post identifier"
+          },
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["scheduledFor"],
+              "properties": {
+                "scheduledFor": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "New scheduled time (ISO8601)",
+                  "example": "2024-01-15T19:00:00Z"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Post rescheduled",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {"type": "boolean", "example": true},
+                "message": {"type": "string", "example": "Post rescheduled successfully"},
+                "data": {
+                  "type": "object",
+                  "description": "Updated post data",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {"description": "Validation error", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "404": {"description": "Post not found", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Late API error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
+    },
+    "/social/analytics": {
+      "get": {
+        "tags": ["Social Integrations"],
+        "summary": "Fetch Late analytics",
+        "description": "Returns analytics from Late for a profile, channel, or specific post. At least one of profileId, accountId, or postId is required.",
+        "security": [{"BearerAuth": []}],
+        "parameters": [
+          {"name": "profileId", "in": "query", "type": "string", "required": false, "description": "Late profile identifier"},
+          {"name": "accountId", "in": "query", "type": "string", "required": false, "description": "Late channel/account identifier"},
+          {"name": "postId", "in": "query", "type": "string", "required": false, "description": "Late post identifier"}
+        ],
+        "responses": {
+          "200": {"description": "Analytics retrieved", "schema": {"$ref": "#/definitions/SocialAnalyticsResponse"}},
+          "400": {"description": "Missing query parameters", "schema": {"$ref": "#/definitions/Error"}},
+          "401": {"description": "Unauthorized", "schema": {"$ref": "#/definitions/Error"}},
+          "500": {"description": "Late API error", "schema": {"$ref": "#/definitions/Error"}}
+        }
+      }
     }
   },
   "definitions": {
@@ -4565,6 +5301,271 @@
         "total": {"type": "integer", "description": "Total number of transactions"},
         "limit": {"type": "integer", "description": "Number of records returned"},
         "offset": {"type": "integer", "description": "Number of records skipped"}
+      }
+    },
+    "SocialProfileRequest": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {"type": "string", "description": "Display name for the Late profile", "example": "Acme Brand"},
+        "timezone": {"type": "string", "description": "IANA timezone identifier", "example": "UTC"},
+        "metadata": {"type": "object", "description": "Arbitrary Late payload metadata"}
+      }
+    },
+    "SocialProfileResponse": {
+      "type": "object",
+      "properties": {
+        "success": {"type": "boolean", "example": true},
+        "message": {"type": "string", "example": "Late profile created successfully"},
+        "data": {
+          "type": "object",
+          "description": "Late API response payload",
+          "additionalProperties": true
+        }
+      }
+    },
+    "SocialCompleteConnectionRequest": {
+      "type": "object",
+      "required": ["code", "profileId"],
+      "properties": {
+        "code": {"type": "string", "description": "OAuth authorization code"},
+        "state": {"type": "string", "description": "OAuth state parameter (from GET request)"},
+        "profileId": {"type": "string", "description": "Profile ID to connect the account to"}
+      }
+    },
+    "SocialBlueskyCredentialsRequest": {
+      "type": "object",
+      "required": ["identifier", "appPassword"],
+      "properties": {
+        "identifier": {"type": "string", "format": "email", "description": "Bluesky identifier (email)", "example": "you@example.com"},
+        "appPassword": {"type": "string", "description": "Bluesky app password", "example": "xxxx-xxxx-xxxx-xxxx"},
+        "state": {"type": "string", "description": "OAuth state parameter"},
+        "redirectUri": {"type": "string", "format": "uri", "description": "Redirect URI after connection"}
+      }
+    },
+    "SocialLinkedInOrgRequest": {
+      "type": "object",
+      "required": ["profileId", "tempToken"],
+      "properties": {
+        "profileId": {"type": "string", "description": "Profile ID"},
+        "tempToken": {"type": "string", "description": "Temporary token from OAuth callback"},
+        "userProfile": {
+          "type": "object",
+          "description": "User profile data from OAuth",
+          "additionalProperties": true
+        },
+        "accountType": {
+          "type": "string",
+          "enum": ["personal", "organization"],
+          "description": "Account type selection"
+        },
+        "selectedOrganization": {
+          "type": "object",
+          "description": "Selected LinkedIn organization details",
+          "properties": {
+            "id": {"type": "string", "description": "Organization ID"},
+            "urn": {"type": "string", "description": "Organization URN", "example": "urn:li:organization:12345"},
+            "name": {"type": "string", "description": "Organization name"}
+          }
+        }
+      }
+    },
+    "SocialUpdateAccountRequest": {
+      "type": "object",
+      "properties": {
+        "username": {"type": "string", "description": "Account username/handle", "example": "@new_handle"},
+        "displayName": {"type": "string", "description": "Display name", "example": "New Display Name"}
+      }
+    },
+    "SocialCloneConnectionRequest": {
+      "type": "object",
+      "required": ["sourceAccountId"],
+      "properties": {
+        "sourceAccountId": {"type": "string", "description": "ID of existing connection to clone"},
+        "targetPageId": {"type": "string", "description": "Facebook page ID to target (for Facebook)"},
+        "targetPageName": {"type": "string", "description": "Facebook page name (for Facebook)"},
+        "targetPageAccessToken": {"type": "string", "description": "Facebook page access token (for Facebook)"},
+        "targetOrganizationId": {"type": "string", "description": "LinkedIn organization ID (for LinkedIn)"},
+        "targetOrganizationUrn": {"type": "string", "description": "LinkedIn organization URN (for LinkedIn)", "example": "urn:li:organization:12345"},
+        "targetOrganizationName": {"type": "string", "description": "LinkedIn organization name (for LinkedIn)"},
+        "targetAccountType": {
+          "type": "string",
+          "enum": ["personal", "organization"],
+          "description": "Account type (for LinkedIn)"
+        }
+      }
+    },
+    "SocialChannelResponse": {
+      "type": "object",
+      "properties": {
+        "success": {"type": "boolean", "example": true},
+        "message": {"type": "string", "example": "Channel connected successfully"},
+        "data": {
+          "type": "object",
+          "description": "Late API response payload",
+          "additionalProperties": true
+        }
+      }
+    },
+    "SocialPlatformTarget": {
+      "type": "object",
+      "required": ["platform", "accountId"],
+      "properties": {
+        "platform": {"type": "string", "example": "instagram"},
+        "accountId": {"type": "string", "example": "ig_account_123"},
+        "platformSpecificData": {
+          "type": "object",
+          "description": "Extra fields required by a platform (e.g., subreddit for Reddit)",
+          "additionalProperties": true
+        }
+      }
+    },
+    "SocialMediaItem": {
+      "type": "object",
+      "required": ["type", "url"],
+      "properties": {
+        "type": {"type": "string", "enum": ["image", "video"], "example": "image"},
+        "url": {"type": "string", "format": "uri", "example": "https://cdn.example.com/image.jpg"}
+      }
+    },
+    "SocialPostRequest": {
+      "type": "object",
+      "required": ["content", "platforms"],
+      "properties": {
+        "content": {"type": "string", "description": "Post caption/body"},
+        "scheduledFor": {"type": "string", "format": "date-time", "description": "ISO timestamp to schedule the post"},
+        "platforms": {
+          "type": "array",
+          "items": {"$ref": "#/definitions/SocialPlatformTarget"},
+          "description": "List of Late-connected platforms to publish to"
+        },
+        "mediaItems": {
+          "type": "array",
+          "items": {"$ref": "#/definitions/SocialMediaItem"},
+          "description": "Optional media attachments"
+        },
+        "metadata": {"type": "object", "description": "Arbitrary metadata forwarded to Late", "additionalProperties": true}
+      }
+    },
+    "SocialPostResponse": {
+      "type": "object",
+      "properties": {
+        "success": {"type": "boolean", "example": true},
+        "message": {"type": "string", "example": "Post scheduled successfully"},
+        "data": {
+          "type": "object",
+          "description": "Late API response payload containing post identifiers/status",
+          "additionalProperties": true
+        }
+      }
+    },
+    "SocialPostStatusResponse": {
+      "type": "object",
+      "properties": {
+        "success": {"type": "boolean", "example": true},
+        "data": {
+          "type": "object",
+          "properties": {
+            "id": {"type": "string", "description": "Late post identifier"},
+            "status": {"type": "string", "description": "Publishing status", "example": "scheduled"},
+            "platforms": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "platform": {"type": "string"},
+                  "status": {"type": "string"},
+                  "error": {"type": "string"}
+                }
+              }
+            }
+          },
+          "additionalProperties": true
+        }
+      }
+    },
+    "SocialAnalyticsResponse": {
+      "type": "object",
+      "properties": {
+        "success": {"type": "boolean", "example": true},
+        "data": {
+          "type": "object",
+          "description": "Analytics payload returned by Late",
+          "additionalProperties": true
+        }
+      }
+    },
+    "LateProfile": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "integer", "description": "Local profile ID"},
+        "tenant_id": {"type": "integer", "description": "Tenant ID"},
+        "late_profile_id": {"type": "string", "description": "Late API profile identifier"},
+        "name": {"type": "string", "description": "Profile display name"},
+        "timezone": {"type": "string", "description": "IANA timezone identifier"},
+        "metadata": {"type": "object", "description": "Full Late API response"},
+        "is_active": {"type": "boolean", "description": "Whether profile is active"},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"},
+        "accounts": {
+          "type": "array",
+          "items": {"$ref": "#/definitions/LateAccount"},
+          "description": "Connected accounts (when included)"
+        }
+      }
+    },
+    "LateAccount": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "integer", "description": "Local account ID"},
+        "tenant_id": {"type": "integer", "description": "Tenant ID"},
+        "late_profile_id": {"type": "string", "description": "Late profile ID this account belongs to"},
+        "late_account_id": {"type": "string", "description": "Late API account identifier"},
+        "platform": {"type": "string", "description": "Social platform", "example": "instagram"},
+        "username": {"type": "string", "description": "Account username/handle"},
+        "display_name": {"type": "string", "description": "Account display name"},
+        "account_type": {"type": "string", "description": "Account type (personal, organization, page)"},
+        "is_active": {"type": "boolean", "description": "Whether account is active"},
+        "metadata": {"type": "object", "description": "Full account data from Late API"},
+        "connected_at": {"type": "string", "format": "date-time", "description": "When account was connected"},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "LatePost": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "integer", "description": "Local post ID"},
+        "tenant_id": {"type": "integer", "description": "Tenant ID"},
+        "late_post_id": {"type": "string", "description": "Late API post identifier"},
+        "late_profile_id": {"type": "string", "description": "Late profile ID this post belongs to"},
+        "content": {"type": "string", "description": "Post content/caption"},
+        "platforms": {
+          "type": "array",
+          "items": {"type": "object"},
+          "description": "Array of platforms this post targets"
+        },
+        "scheduled_for": {"type": "string", "format": "date-time", "description": "Scheduled publish time"},
+        "published_at": {"type": "string", "format": "date-time", "description": "Actual publish time"},
+        "status": {"type": "string", "description": "Post status", "example": "scheduled"},
+        "media_items": {
+          "type": "array",
+          "items": {"type": "object"},
+          "description": "Media items attached to the post"
+        },
+        "metadata": {"type": "object", "description": "Full Late API response"},
+        "created_by": {"type": "integer", "description": "User ID who created the post"},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"},
+        "creator": {
+          "type": "object",
+          "description": "User who created the post (when included)",
+          "properties": {
+            "id": {"type": "integer"},
+            "name": {"type": "string"},
+            "email": {"type": "string"}
+          }
+        }
       }
     }
   }

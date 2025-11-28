@@ -1,3 +1,4 @@
+const { DataTypes } = require('sequelize');
 const sequelize = require('../config/database');
 
 // Import all models to ensure relationships are defined
@@ -59,7 +60,13 @@ const connectDB = async () => {
           models.ScheduledPost, // depends on Post
 
           // Media assets
-          models.MediaAsset // depends on Tenant and User
+          models.MediaAsset, // depends on Tenant and User
+
+          // Social integrations module
+          models.LateProfile, // depends on Tenant
+          models.LateAccount, // depends on Tenant
+          models.LatePost, // depends on Tenant, User, LateProfile
+          models.LateAnalytics // depends on Tenant
         ];
         
         if (syncOptions.alter) {
@@ -155,6 +162,15 @@ const connectDB = async () => {
               }
             }
             
+            if (model === models.LatePost) {
+              await ensureLatePostPostIdColumn();
+            }
+
+            // Special handling for LateAccount - ensure new columns exist
+            if (model === models.LateAccount) {
+              await ensureLateAccountColumns();
+            }
+
             await model.sync(syncOptions);
             console.log(`  ✓ Synced ${model.name}`);
           } catch (error) {
@@ -209,4 +225,163 @@ const connectDB = async () => {
   }
 };
 
-module.exports = { connectDB, sequelize };
+const ensureLatePostPostIdColumn = async () => {
+  try {
+    const [tableExists] = await sequelize.query(`
+      SELECT 1
+      FROM information_schema.tables
+      WHERE table_schema = 'public'
+        AND table_name = 'late_posts'
+      LIMIT 1;
+    `);
+
+    if (!Array.isArray(tableExists) || tableExists.length === 0) {
+      return;
+    }
+
+    const [columnExists] = await sequelize.query(`
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'late_posts'
+        AND column_name = 'post_id'
+      LIMIT 1;
+    `);
+
+    if (Array.isArray(columnExists) && columnExists.length > 0) {
+      return;
+    }
+
+    console.log('  ℹ️  Adding missing post_id column to late_posts (legacy table detected)...');
+    const queryInterface = sequelize.getQueryInterface();
+    await queryInterface.addColumn('late_posts', 'post_id', {
+      type: DataTypes.BIGINT,
+      allowNull: true,
+      references: {
+        model: 'posts',
+        key: 'post_id'
+      },
+      onUpdate: 'CASCADE',
+      onDelete: 'SET NULL'
+    });
+    console.log('      ✓ Added post_id column to late_posts');
+  } catch (error) {
+    console.error('      ✗ Failed to add post_id column to late_posts:', error.message);
+    throw error;
+  }
+};
+
+const ensureLateAccountColumns = async () => {
+  try {
+    const [tableExists] = await sequelize.query(`
+      SELECT 1
+      FROM information_schema.tables
+      WHERE table_schema = 'public'
+        AND table_name = 'late_accounts'
+      LIMIT 1;
+    `);
+
+    if (!Array.isArray(tableExists) || tableExists.length === 0) {
+      return; // Table doesn't exist yet, will be created by sync
+    }
+
+    const queryInterface = sequelize.getQueryInterface();
+    const columnsToAdd = [];
+
+    // Check for access_token
+    const [accessTokenExists] = await sequelize.query(`
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'late_accounts'
+        AND column_name = 'access_token'
+      LIMIT 1;
+    `);
+    if (!Array.isArray(accessTokenExists) || accessTokenExists.length === 0) {
+      columnsToAdd.push({
+        name: 'access_token',
+        definition: {
+          type: DataTypes.TEXT,
+          allowNull: true,
+          comment: 'OAuth access token for the account (encrypted in production)'
+        }
+      });
+    }
+
+    // Check for refresh_token
+    const [refreshTokenExists] = await sequelize.query(`
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'late_accounts'
+        AND column_name = 'refresh_token'
+      LIMIT 1;
+    `);
+    if (!Array.isArray(refreshTokenExists) || refreshTokenExists.length === 0) {
+      columnsToAdd.push({
+        name: 'refresh_token',
+        definition: {
+          type: DataTypes.TEXT,
+          allowNull: true,
+          comment: 'OAuth refresh token for the account (encrypted in production)'
+        }
+      });
+    }
+
+    // Check for profile_picture
+    const [profilePictureExists] = await sequelize.query(`
+      SELECT data_type, character_maximum_length
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'late_accounts'
+        AND column_name = 'profile_picture'
+      LIMIT 1;
+    `);
+    
+    if (!Array.isArray(profilePictureExists) || profilePictureExists.length === 0) {
+      // Column doesn't exist, add it
+      columnsToAdd.push({
+        name: 'profile_picture',
+        definition: {
+          type: DataTypes.TEXT,
+          allowNull: true,
+          comment: 'URL to the account profile picture/avatar'
+        }
+      });
+    } else {
+      // Column exists, check if it needs to be altered from VARCHAR to TEXT
+      const columnInfo = profilePictureExists[0];
+      if (columnInfo.data_type === 'character varying' && columnInfo.character_maximum_length !== null) {
+        // Column is VARCHAR with a length limit, need to alter to TEXT
+        console.log(`  ℹ️  Altering profile_picture column from VARCHAR(${columnInfo.character_maximum_length}) to TEXT...`);
+        try {
+          await queryInterface.changeColumn('late_accounts', 'profile_picture', {
+            type: DataTypes.TEXT,
+            allowNull: true,
+            comment: 'URL to the account profile picture/avatar'
+          });
+          console.log(`      ✓ Altered profile_picture column to TEXT`);
+        } catch (error) {
+          console.error(`      ✗ Error altering profile_picture column:`, error.message);
+        }
+      }
+    }
+
+    if (columnsToAdd.length > 0) {
+      console.log(`  ℹ️  Adding ${columnsToAdd.length} missing column(s) to late_accounts...`);
+      for (const column of columnsToAdd) {
+        try {
+          await queryInterface.addColumn('late_accounts', column.name, column.definition);
+          console.log(`      ✓ Added ${column.name} column to late_accounts`);
+        } catch (error) {
+          console.error(`      ✗ Error adding ${column.name} column:`, error.message);
+        }
+      }
+    }
+  } catch (error) {
+    console.error('      ✗ Error checking/adding LateAccount columns:', error.message);
+    // Don't throw - allow sync to continue even if column addition fails
+  }
+};
+
+module.exports = { connectDB, ensureLatePostPostIdColumn, ensureLateAccountColumns, sequelize };

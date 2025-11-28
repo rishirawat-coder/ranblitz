@@ -25,6 +25,10 @@ const Comment = require('../modules/posts/models/Comment');
 const PostChangeLog = require('../modules/posts/models/PostChangeLog');
 const ScheduledPost = require('../modules/posts/models/ScheduledPost');
 const RecurringPaymentTransaction = require('../modules/recurring-payments/models/RecurringPaymentTransaction');
+const LateProfile = require('../modules/social-integrations/models/LateProfile');
+const LateAccount = require('../modules/social-integrations/models/LateAccount');
+const LatePost = require('../modules/social-integrations/models/LatePost');
+const LateAnalytics = require('../modules/social-integrations/models/LateAnalytics');
 
 // Define relationships
 User.belongsTo(Tenant, { foreignKey: 'tenant_id' });
@@ -135,6 +139,58 @@ Tenant.hasMany(MediaAsset, { foreignKey: 'tenant_id', as: 'mediaAssets' });
 MediaAsset.belongsTo(User, { foreignKey: 'uploaded_by', as: 'uploader' });
 User.hasMany(MediaAsset, { foreignKey: 'uploaded_by', as: 'uploadedMediaAssets' });
 
+// Social integrations module
+LateProfile.belongsTo(Tenant, { foreignKey: 'tenant_id' });
+Tenant.hasMany(LateProfile, { foreignKey: 'tenant_id', as: 'lateProfiles' });
+
+LateAccount.belongsTo(Tenant, { foreignKey: 'tenant_id' });
+Tenant.hasMany(LateAccount, { foreignKey: 'tenant_id', as: 'lateAccounts' });
+
+LatePost.belongsTo(Tenant, { foreignKey: 'tenant_id' });
+Tenant.hasMany(LatePost, { foreignKey: 'tenant_id', as: 'latePosts' });
+
+LatePost.belongsTo(User, { foreignKey: 'created_by', as: 'creator' });
+User.hasMany(LatePost, { foreignKey: 'created_by', as: 'createdLatePosts' });
+
+LateAnalytics.belongsTo(Tenant, { foreignKey: 'tenant_id' });
+Tenant.hasMany(LateAnalytics, { foreignKey: 'tenant_id', as: 'lateAnalytics' });
+
+LateProfile.hasMany(LateAccount, {
+  foreignKey: 'late_profile_id',
+  sourceKey: 'late_profile_id',
+  as: 'accounts'
+});
+
+LateAccount.belongsTo(LateProfile, {
+  foreignKey: 'late_profile_id',
+  targetKey: 'late_profile_id',
+  as: 'profile'
+});
+
+LateProfile.hasMany(LatePost, {
+  foreignKey: 'late_profile_id',
+  sourceKey: 'late_profile_id',
+  as: 'posts'
+});
+
+LatePost.belongsTo(LateProfile, {
+  foreignKey: 'late_profile_id',
+  targetKey: 'late_profile_id',
+  as: 'profile'
+});
+
+// Link LatePost to Post model
+LatePost.belongsTo(Post, {
+  foreignKey: 'post_id',
+  targetKey: 'post_id',
+  as: 'post'
+});
+Post.hasMany(LatePost, {
+  foreignKey: 'post_id',
+  sourceKey: 'post_id',
+  as: 'latePosts'
+});
+
 // Note: Sequelize is configured with timezone: '+00:00' in database.js
 // This ensures all dates are stored in UTC automatically
 // The dateUtils.js utility functions are available for manual date operations
@@ -163,5 +219,9 @@ module.exports = {
   Comment,
   PostChangeLog,
   ScheduledPost,
-  RecurringPaymentTransaction
+  RecurringPaymentTransaction,
+  LateProfile,
+  LateAccount,
+  LatePost,
+  LateAnalytics
 };

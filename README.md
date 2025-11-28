@@ -59,6 +59,17 @@ npm run migrate
 npm run dev
 ```
 
+### External API Configuration
+
+The social integrations module talks to Late's API. Add the following variables to your `.env`:
+
+| Variable | Description | Default |
+| --- | --- | --- |
+| `LATE_API_KEY` | API key generated in the Late dashboard (required) | – |
+| `LATE_API_BASE_URL` | Late API base URL | `https://getlate.dev/api/v1` |
+
+If `LATE_API_KEY` is missing the new endpoints will respond with a 500 error.
+
 ### Database Migrations
 
 The project uses Sequelize CLI for database migrations. See [MIGRATIONS_GUIDE.md](./docs/MIGRATIONS_GUIDE.md) for detailed information.
@@ -134,6 +145,13 @@ The complete OpenAPI 2.0 specification is available in `swagger.json` and can be
 - `POST /api/v1/billing/checkout/stripe` - Create Stripe checkout session (Admin only)
 - `POST /api/v1/billing/checkout/paypal` - Create PayPal checkout session (Admin only)
 - `POST /api/v1/billing/subscription/cancel` - Cancel subscription (Admin only)
+
+### Social Integrations
+- `POST /api/v1/social/profiles` - Create a Late profile (auth & tenant scoped)
+- `POST /api/v1/social/channels/connect` - Connect/share a Late channel
+- `POST /api/v1/social/posts` - Schedule or publish a post via Late
+- `GET /api/v1/social/posts/:postId` - Retrieve Late post status
+- `GET /api/v1/social/analytics` - Fetch Late analytics (profile/account/post)
 
 ## 📚 Documentation
 

@@ -271,6 +271,32 @@ const PERMISSIONS = {
       description: 'Allows exporting reports.'
     }
   },
+  social: {
+    profiles: {
+      code: 'social:profiles',
+      groupCode: PERMISSION_GROUPS.SOCIAL.code,
+      name: 'Manage Social Profiles',
+      description: 'Allows creating and managing Late profiles.'
+    },
+    channels: {
+      code: 'social:channels',
+      groupCode: PERMISSION_GROUPS.SOCIAL.code,
+      name: 'Connect Social Channels',
+      description: 'Allows connecting and sharing Late channels.'
+    },
+    posts: {
+      code: 'social:posts',
+      groupCode: PERMISSION_GROUPS.SOCIAL.code,
+      name: 'Publish Social Posts',
+      description: 'Allows scheduling and monitoring posts through Late.'
+    },
+    analytics: {
+      code: 'social:analytics',
+      groupCode: PERMISSION_GROUPS.SOCIAL.code,
+      name: 'Read Social Analytics',
+      description: 'Allows fetching performance analytics from Late.'
+    }
+  },
   me: {
     read: {
       code: 'me:read',
@@ -347,6 +373,11 @@ const ROLE_PERMISSIONS = {
     // Files (for content/posts editing)
     PERMISSIONS.files.upload.code,
     PERMISSIONS.files.delete.code,
+    // Social integrations
+    PERMISSIONS.social.profiles.code,
+    PERMISSIONS.social.channels.code,
+    PERMISSIONS.social.posts.code,
+    PERMISSIONS.social.analytics.code,
     // Settings
     PERMISSIONS.settings.read.code,
     PERMISSIONS.settings.update.code,
@@ -373,6 +404,11 @@ const ROLE_PERMISSIONS = {
     PERMISSIONS.reports.read.code,
     PERMISSIONS.files.upload.code,
     PERMISSIONS.files.delete.code,
+    // Social integrations
+    PERMISSIONS.social.profiles.code,
+    PERMISSIONS.social.channels.code,
+    PERMISSIONS.social.posts.code,
+    PERMISSIONS.social.analytics.code,
     PERMISSIONS.settings.read.code,
     PERMISSIONS.me.read.code,
     PERMISSIONS.me.update.code
