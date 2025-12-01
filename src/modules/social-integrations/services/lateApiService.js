@@ -14,7 +14,7 @@ const apiKey = process.env.LATE_API_KEY;
 
 const lateAxiosInstance = axios.create({
   baseURL,
-  timeout: 15000
+  timeout: 30000 // Increased to 30 seconds for operations that may take longer
 });
 
 lateAxiosInstance.interceptors.request.use((config) => {
@@ -39,13 +39,72 @@ lateAxiosInstance.interceptors.request.use((config) => {
 });
 
 const performRequest = async (options) => {
+  const startTime = Date.now();
   try {
+    console.log('[Late API Request] Starting request:', {
+      method: options.method?.toUpperCase(),
+      url: options.url,
+      timeout: options.timeout || 30000,
+      hasData: !!options.data
+    });
+    
     const response = await lateAxiosInstance.request(options);
+    const duration = Date.now() - startTime;
+    console.log('[Late API Request] Request completed in', duration, 'ms');
     return response.data;
   } catch (error) {
-    const statusCode = error.response?.status || error.statusCode || 500;
-    const details = error.response?.data || { message: 'Unexpected Late API error' };
-    const message = details.message || error.message || 'Late API request failed';
+    const duration = Date.now() - startTime;
+    
+    // Check if it's a timeout error
+    const isTimeout = error.code === 'ECONNABORTED' || error.message?.includes('timeout');
+    
+    // Extract error details from response
+    let details = { message: 'Unexpected Late API error' };
+    let message = 'Late API request failed';
+    let statusCode = error.response?.status || error.statusCode || 500;
+    
+    if (isTimeout) {
+      message = `Request timeout after ${duration}ms. The Late API may be slow or unavailable.`;
+      details = {
+        message: message,
+        timeout: duration,
+        code: error.code || 'TIMEOUT',
+        url: options.url,
+        method: options.method
+      };
+      statusCode = 504; // Gateway Timeout
+    } else if (error.response?.data) {
+      // If response.data is an object, use it directly
+      if (typeof error.response.data === 'object') {
+        details = error.response.data;
+        message = details.message || details.error || message;
+      } else if (typeof error.response.data === 'string') {
+        // If it's a string, wrap it
+        details = { message: error.response.data };
+        message = error.response.data;
+      }
+    } else if (error.message) {
+      // Use axios error message if available
+      message = error.message;
+      details = { message: error.message };
+    }
+    
+    // Log the full error for debugging
+    console.error('[Late API Error]', {
+      statusCode,
+      message,
+      details,
+      duration: duration + 'ms',
+      isTimeout,
+      url: options.url,
+      method: options.method,
+      requestData: options.data ? JSON.stringify(options.data).substring(0, 500) : null,
+      responseData: error.response?.data,
+      responseStatus: error.response?.status,
+      responseHeaders: error.response?.headers,
+      errorCode: error.code
+    });
+    
     throw new LateApiError(message, statusCode, details);
   }
 };
@@ -117,7 +176,8 @@ const cloneConnection = (profileId, payload) => performRequest({
 const publishPost = (payload) => performRequest({
   method: 'post',
   url: '/posts',
-  data: payload
+  data: payload,
+  timeout: 60000 // 60 seconds for post publishing (may need to process media)
 });
 
 const getPostStatus = (postId) => performRequest({

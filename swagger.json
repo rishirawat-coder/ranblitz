@@ -3825,10 +3825,42 @@
     "/social/posts": {
       "get": {
         "tags": ["Social Integrations"],
-        "summary": "Get all Late posts for tenant",
-        "description": "Retrieves all posts stored in the database for the authenticated tenant. Supports optional filtering by profileId and status.",
+        "summary": "Get all scheduled and published posts",
+        "description": "Retrieves posts from Late API and syncs with local database. Fetches scheduled and published posts with pagination. Queued posts appear with status: 'scheduled' plus queuedFromProfile in the post object.",
         "security": [{"BearerAuth": []}],
         "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "default": 1,
+            "description": "Page number"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "default": 10,
+            "maximum": 100,
+            "description": "Posts per page (max: 100)"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": ["draft", "scheduled", "published", "failed"],
+            "description": "Filter by post status. Use 'scheduled' and filter client-side for queuedFromProfile to get queued posts."
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Filter by platform (instagram, linkedin, twitter, facebook, etc.)"
+          },
           {
             "name": "profileId",
             "in": "query",
@@ -3837,11 +3869,42 @@
             "description": "Filter by Late profile ID"
           },
           {
-            "name": "status",
+            "name": "createdBy",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "description": "Filter by creator user ID"
+          },
+          {
+            "name": "dateFrom",
             "in": "query",
             "required": false,
             "type": "string",
-            "description": "Filter by post status (scheduled, publishing, published, failed)"
+            "format": "date-time",
+            "description": "ISO datetime inclusive lower bound"
+          },
+          {
+            "name": "dateTo",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO datetime inclusive upper bound"
+          },
+          {
+            "name": "includeHidden",
+            "in": "query",
+            "required": false,
+            "type": "boolean",
+            "default": false,
+            "description": "Include hidden posts"
+          },
+          {
+            "name": "postId",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "description": "Filter by local post ID (for local database query)"
           }
         ],
         "responses": {
@@ -3866,7 +3929,7 @@
       "post": {
         "tags": ["Social Integrations"],
         "summary": "Schedule a post via Late",
-        "description": "Schedules an existing post (created via /posts endpoint) through Late API to publish on connected social platforms. The post must be created first in your system using the /posts endpoint, then you can schedule it here by providing the postId.",
+        "description": "Schedules an existing post (created via /posts endpoint) through Late API to publish on connected social platforms. The post must be created first in your system using the /posts endpoint, then you can schedule it here by providing the postId. Media items are automatically extracted from the post's attachments in the database if not provided in the request.",
         "security": [{"BearerAuth": []}],
         "parameters": [
           {
@@ -3875,40 +3938,54 @@
             "required": true,
             "schema": {
               "type": "object",
-              "required": ["postId"],
+              "required": ["postId", "accountIds"],
               "properties": {
                 "postId": {
                   "type": "integer",
                   "description": "Post ID from your system (created via /posts endpoint)",
-                  "example": 123
+                  "example": 5
                 },
                 "scheduledFor": {
                   "type": "string",
                   "format": "date-time",
-                  "description": "Scheduled publish time (ISO8601). If not provided, uses the post's scheduled_time.",
-                  "example": "2024-01-15T19:00:00Z"
+                  "description": "Scheduled publish time (ISO8601). If not provided, uses the post's scheduled_time from the database.",
+                  "example": "2025-11-28T18:22:00Z"
                 },
                 "accountIds": {
                   "type": "object",
-                  "description": "Mapping of platform names to Late account IDs. If not provided, uses platforms from the post.",
+                  "description": "Required. Mapping of platform names (lowercase) to Late account IDs. Each platform must have a corresponding account ID.",
                   "additionalProperties": {
                     "type": "string"
                   },
                   "example": {
-                    "instagram": "account_id_123",
-                    "linkedin": "account_id_456"
+                    "instagram": "6929da4bf43160a0bc99970a"
                   }
                 },
                 "mediaItems": {
                   "type": "array",
-                  "description": "Media items to attach (if not already in post)",
+                  "description": "Optional. Media items to attach. If not provided, media items will be automatically extracted from the post's attachments in the database (post_attachments table). If provided, these will be used instead of database attachments.",
                   "items": {
                     "type": "object",
+                    "required": ["type", "url"],
                     "properties": {
-                      "type": {"type": "string", "enum": ["image", "video"]},
-                      "url": {"type": "string", "format": "uri"}
+                      "type": {
+                        "type": "string",
+                        "enum": ["image", "video"],
+                        "description": "Media type: 'image' or 'video'"
+                      },
+                      "url": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "Full URL to the media file (must include https:// protocol)"
+                      }
                     }
-                  }
+                  },
+                  "example": [
+                    {
+                      "type": "image",
+                      "url": "https://example.com/image.jpg"
+                    }
+                  ]
                 }
               }
             }
@@ -3916,18 +3993,43 @@
         ],
         "responses": {
           "201": {
-            "description": "Post scheduled successfully",
+            "description": "Post scheduled successfully and saved to database",
             "schema": {
               "type": "object",
               "properties": {
                 "success": {"type": "boolean", "example": true},
-                "message": {"type": "string", "example": "Post scheduled successfully via Late"},
+                "message": {"type": "string", "example": "Post scheduled successfully via Late and saved to database"},
                 "data": {
                   "type": "object",
                   "properties": {
                     "postId": {"type": "integer", "description": "Your post ID"},
                     "latePostId": {"type": "string", "description": "Late API post identifier"},
-                    "localLatePostId": {"type": "integer", "description": "Local Late post reference ID"}
+                    "localLatePostId": {"type": "integer", "description": "Local Late post reference ID in late_posts table"},
+                    "latePost": {
+                      "type": "object",
+                      "description": "Complete LatePost record saved in database",
+                      "properties": {
+                        "id": {"type": "integer", "description": "Local LatePost ID"},
+                        "post_id": {"type": "integer", "description": "Reference to your Post"},
+                        "late_post_id": {"type": "string", "description": "Late API post identifier"},
+                        "late_profile_id": {"type": "string", "description": "Late profile ID"},
+                        "content": {"type": "string", "description": "Post content/caption"},
+                        "platforms": {
+                          "type": "array",
+                          "description": "Array of platforms with accountIds",
+                          "items": {"type": "object"}
+                        },
+                        "scheduled_for": {"type": "string", "format": "date-time", "description": "Scheduled publish time"},
+                        "status": {"type": "string", "description": "Post status", "example": "scheduled"},
+                        "media_items": {
+                          "type": "array",
+                          "description": "Media items attached to the post",
+                          "items": {"type": "object"}
+                        },
+                        "created_at": {"type": "string", "format": "date-time"},
+                        "updated_at": {"type": "string", "format": "date-time"}
+                      }
+                    }
                   },
                   "additionalProperties": true
                 }
