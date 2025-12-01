@@ -139,14 +139,7 @@ app.use('/api/dashboard', postsModuleRoutes.dashboardRouter);
 app.use('/api/comments', postsModuleRoutes.commentsRouter);
 app.use('/api/media/assets', mediaModuleRoutes.mediaAssetsRouter);
 
-// Tenant timezone middleware
-const { tenantTimezoneResponseMiddleware } = require('./middlewares/tenantTimezoneMiddleware');
-app.use('/api/v1', tenantTimezoneResponseMiddleware);
-app.use(
-  ['/api/posts', '/api/search', '/api/dashboard', '/api/comments'],
-  tenantTimezoneResponseMiddleware
-);
-app.use(['/api/media/assets'], tenantTimezoneResponseMiddleware);
+// Date conversion middleware removed - all dates are now handled in UTC format
 
 // Error handling - ensure CORS headers are set before error handlers
 app.use((err, req, res, next) => {

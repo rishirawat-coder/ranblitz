@@ -1018,7 +1018,9 @@ const publishLatePost = async (req, res) => {
     // Determine scheduledFor - prioritize request body, then post.scheduled_time
     let scheduledFor = null;
     if (req.body.scheduledFor) {
+      console.log('[Late Post Save] Using scheduledFor from request body:', req.body.scheduledFor);
       scheduledFor = new Date(req.body.scheduledFor).toISOString();
+      console.log('[Late Post Save] Scheduled for:', scheduledFor);
     } else if (post.scheduled_time) {
       scheduledFor = post.scheduled_time.toISOString();
     }

@@ -24,7 +24,13 @@ const basePostSchema = z.object({
     .min(1),
   scheduled_time: z
     .string()
-    .datetime({ offset: true })
+    .refine((val) => {
+      if (!val) return true; // Allow null/undefined
+      // Only accept UTC dates: must end with 'Z' or have '+00:00' offset
+      return val.endsWith('Z') || val.endsWith('+00:00') || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/.test(val);
+    }, {
+      message: 'Date must be in UTC format (ending with Z or +00:00)'
+    })
     .optional()
     .nullable()
 });
