@@ -1452,13 +1452,77 @@ const getLatePostStatus = async (req, res) => {
       });
     }
 
-    // Get status from Late API
-    const payload = await getPostStatus(latePost.late_post_id);
+    // First check existing metadata for published status
+    let payload = null;
+    let status = latePost.status;
+    let publishedAt = latePost.published_at;
+    
+    // Check metadata first before calling API
+    if (latePost.metadata && latePost.metadata.post) {
+      const metadataPost = latePost.metadata.post;
+      const metadataStatus = metadataPost.status;
+      const metadataPublishedAt = metadataPost.platforms?.[0]?.publishedAt 
+        || metadataPost.publishedAt
+        || metadataPost.updatedAt;
+      
+      if (metadataStatus === 'published' || metadataStatus === 'failed') {
+        console.log('[Get Late Post Status] Found published status in metadata:', metadataStatus);
+        status = metadataStatus;
+        publishedAt = metadataPublishedAt;
+        payload = latePost.metadata;
+      }
+    }
+    
+    // Only call Late API if we didn't find published status in metadata
+    if (!payload) {
+      // Check if late_post_id is a PENDING ID - if so, try to get real ID from metadata
+      let realPostId = latePost.late_post_id;
+      if (realPostId.startsWith('PENDING_') && latePost.metadata?.post?._id) {
+        realPostId = latePost.metadata.post._id;
+        console.log('[Get Late Post Status] Using real Late API post ID from metadata:', realPostId);
+      }
+      
+      // Skip API call if still PENDING and no real ID found
+      if (realPostId.startsWith('PENDING_')) {
+        console.log('[Get Late Post Status] Skipping API call - no real post ID available');
+        // Use existing metadata if available
+        payload = latePost.metadata || {};
+      } else {
+        try {
+          payload = await getPostStatus(realPostId);
+        } catch (apiError) {
+          console.error('[Get Late Post Status] Failed to fetch from Late API:', apiError.message);
+          // Use existing metadata if API call fails
+          payload = latePost.metadata || {};
+        }
+      }
+    }
+
+    // Extract status and published_at from response (handle nested structures)
+    const extractedStatus = payload.status 
+      || payload.data?.status 
+      || payload.post?.status
+      || payload.data?.post?.status
+      || payload.metadata?.post?.status
+      || status;
+    
+    const extractedPublishedAt = payload.publishedAt 
+      || payload.published_at 
+      || payload.data?.publishedAt
+      || payload.post?.platforms?.[0]?.publishedAt
+      || payload.data?.post?.platforms?.[0]?.publishedAt
+      || payload.metadata?.post?.platforms?.[0]?.publishedAt
+      || payload.post?.publishedAt
+      || payload.data?.post?.publishedAt
+      || publishedAt;
+    
+    // Update status and publishedAt if we found new values
+    if (extractedStatus !== status || extractedPublishedAt !== publishedAt) {
+      status = extractedStatus;
+      publishedAt = extractedPublishedAt;
+    }
 
     // Update local Late post
-    const status = payload.status || payload.data?.status || latePost.status;
-    const publishedAt = payload.publishedAt || payload.data?.publishedAt || payload.published_at;
-    
     await latePost.update({
       status: status,
       published_at: publishedAt ? new Date(publishedAt) : latePost.published_at,
@@ -1470,23 +1534,87 @@ const getLatePostStatus = async (req, res) => {
       await post.update({ status: 'published' });
     }
 
+    // Extract account info and platform post URLs from metadata
+    const accountInfo = [];
+    const platformPostUrls = [];
+    
+    if (latePost.metadata?.post?.platforms && Array.isArray(latePost.metadata.post.platforms)) {
+      for (const platform of latePost.metadata.post.platforms) {
+        // Extract account information
+        const accountId = typeof platform.accountId === 'object' 
+          ? (platform.accountId._id || platform.accountId.id || platform.accountId)
+          : platform.accountId;
+        
+        if (accountId) {
+          const accountData = typeof platform.accountId === 'object' ? platform.accountId : {};
+          const platformName = (platform.platform || 'Unknown').charAt(0).toUpperCase() + (platform.platform || 'unknown').slice(1);
+          
+          accountInfo.push({
+            platform: platform.platform || 'unknown',
+            platformName: platformName,
+            accountId: accountId,
+            username: accountData.username || platform.username || 'N/A',
+            displayName: accountData.displayName || accountData.profileData?.displayName || platform.displayName || 'N/A',
+            accountType: accountData.accountType || 'N/A',
+            profilePicture: accountData.profilePicture || accountData.profileData?.profilePicture || null
+          });
+          
+          // Extract platform post URL
+          if (platform.platformPostUrl) {
+            platformPostUrls.push({
+              platform: platform.platform || 'unknown',
+              platformName: platformName,
+              url: platform.platformPostUrl,
+              postId: platform.platformPostId || null
+            });
+          }
+        }
+      }
+    }
+    
+    // Format dates
+    const formatDate = (date) => {
+      if (!date) return null;
+      try {
+        const dateObj = date instanceof Date ? date : new Date(date);
+        if (isNaN(dateObj.getTime())) return null;
+        return dateObj.toISOString();
+      } catch (error) {
+        return null;
+      }
+    };
+    
     return res.status(200).json({
       success: true,
       data: {
-        ...payload,
         post: post ? {
           post_id: post.post_id,
           post_name: post.post_name,
+          post_type: post.post_type,
+          description: post.description,
           status: post.status,
-          scheduled_time: post.scheduled_time
+          scheduled_time: formatDate(post.scheduled_time),
+          created_at: formatDate(post.created_at)
         } : null,
         latePost: {
           id: latePost.id,
+          tenant_id: latePost.tenant_id,
+          post_id: latePost.post_id,
           late_post_id: latePost.late_post_id,
+          late_profile_id: latePost.late_profile_id,
+          content: latePost.content,
+          platforms: latePost.platforms,
           status: latePost.status,
-          scheduled_for: latePost.scheduled_for,
-          published_at: latePost.published_at
-        }
+          scheduled_for: formatDate(latePost.scheduled_for),
+          published_at: formatDate(latePost.published_at),
+          media_items: latePost.media_items,
+          created_by: latePost.created_by,
+          created_at: formatDate(latePost.created_at),
+          updated_at: formatDate(latePost.updated_at)
+        },
+        // Account info and platform post URLs
+        accountInfo: accountInfo.length > 0 ? accountInfo : null,
+        platformPostUrls: platformPostUrls.length > 0 ? platformPostUrls : null
       }
     });
   } catch (error) {
@@ -1594,7 +1722,7 @@ const rescheduleLatePost = async (req, res) => {
   }
 };
 
-// Get all posts - fetches from Late API and syncs with local database
+// Get all posts - first extract from local database, then check Late API for unpublished posts
 const getLatePosts = async (req, res) => {
   try {
     const tenantId = req.tenant?.id || req.user?.tenant_id;
@@ -1605,40 +1733,7 @@ const getLatePosts = async (req, res) => {
       });
     }
 
-    // Build query parameters for Late API
-    const lateApiQuery = {};
-    
-    // Map query parameters to Late API format
-    if (req.query.page) lateApiQuery.page = req.query.page;
-    if (req.query.limit) lateApiQuery.limit = Math.min(parseInt(req.query.limit) || 10, 100); // Max 100
-    if (req.query.status) lateApiQuery.status = req.query.status;
-    if (req.query.platform) lateApiQuery.platform = req.query.platform;
-    if (req.query.profileId) lateApiQuery.profileId = req.query.profileId;
-    if (req.query.createdBy) lateApiQuery.createdBy = req.query.createdBy;
-    if (req.query.dateFrom) lateApiQuery.dateFrom = req.query.dateFrom;
-    if (req.query.dateTo) lateApiQuery.dateTo = req.query.dateTo;
-    if (req.query.includeHidden !== undefined) lateApiQuery.includeHidden = req.query.includeHidden === 'true';
-
-    console.log('[Get Late Posts] Fetching from Late API with query:', lateApiQuery);
-
-    // Fetch posts from Late API
-    let lateApiPosts = [];
-    let lateApiResponse = null;
-    try {
-      lateApiResponse = await getPosts(lateApiQuery);
-      console.log('[Get Late Posts] ✓ Fetched posts from Late API');
-      
-      // Extract posts array from response (handle different response structures)
-      lateApiPosts = lateApiResponse.posts || lateApiResponse.data?.posts || lateApiResponse.data || 
-                     (Array.isArray(lateApiResponse) ? lateApiResponse : []);
-      
-      console.log('[Get Late Posts] Found', lateApiPosts.length, 'posts from Late API');
-    } catch (lateApiError) {
-      console.error('[Get Late Posts] Failed to fetch from Late API:', lateApiError.message);
-      // Continue with local database query if Late API fails
-    }
-
-    // Also query local database
+    // STEP 1: First extract details from latePost table (local database)
     const where = {
       tenant_id: tenantId
     };
@@ -1654,6 +1749,7 @@ const getLatePosts = async (req, res) => {
       where.post_id = req.query.postId;
     }
 
+    console.log('[Get Late Posts] Step 1: Fetching posts from local database...');
     const localLatePosts = await LatePost.findAll({
       where,
       order: [['scheduled_for', 'DESC']],
@@ -1673,32 +1769,218 @@ const getLatePosts = async (req, res) => {
       ]
     });
 
-    // Sync Late API posts with local database
-    if (lateApiPosts.length > 0) {
-      console.log('[Get Late Posts] Syncing', lateApiPosts.length, 'posts from Late API with local database...');
+    console.log('[Get Late Posts] Found', localLatePosts.length, 'posts in local database');
+
+    // STEP 2: Check which posts have status NOT published and published_at is null
+    const postsToCheck = localLatePosts.filter(post => {
+      const status = post.status || '';
+      const publishedAt = post.published_at;
+      return status !== 'published' && status !== 'failed' && !publishedAt;
+    });
+
+    console.log('[Get Late Posts] Step 2: Found', postsToCheck.length, 'posts to check with Late API (not published, no published_at)');
+
+    // STEP 3: For those entries, get details from Late API provider
+    if (postsToCheck.length > 0) {
+      console.log('[Get Late Posts] Step 3: Fetching status from Late API for posts:', postsToCheck.map(p => p.late_post_id).join(', '));
       
-      for (const lateApiPost of lateApiPosts) {
-        const latePostId = lateApiPost._id || lateApiPost.id;
-        if (!latePostId) continue;
-
+      // Process posts in batches to avoid overwhelming the API
+      for (const localPost of postsToCheck) {
         try {
-          // Find local record by late_post_id
-          const localPost = await LatePost.findOne({
-            where: {
-              late_post_id: latePostId,
-              tenant_id: tenantId
-            }
-          });
-
-          if (localPost) {
-            // Update local record with latest status from Late API
-            const status = lateApiPost.status || localPost.status;
-            const publishedAt = lateApiPost.publishedAt || lateApiPost.published_at;
+          console.log('[Get Late Posts] ===== Processing post:', localPost.late_post_id, '=====');
+          console.log('[Get Late Posts] Current status:', localPost.status, 'published_at:', localPost.published_at);
+          
+          let lateApiPostData = null;
+          let status = localPost.status;
+          let publishedAt = localPost.published_at;
+          let shouldUpdate = false;
+          
+          // CRITICAL: First check existing metadata for published status
+          if (localPost.metadata && localPost.metadata.post) {
+            const metadataPost = localPost.metadata.post;
+            const metadataStatus = metadataPost.status;
+            // Extract publishedAt from platforms array
+            const metadataPublishedAt = metadataPost.platforms?.[0]?.publishedAt 
+              || metadataPost.publishedAt
+              || metadataPost.updatedAt;
             
-            await localPost.update({
+            console.log('[Get Late Posts] Checking metadata - post.status:', metadataStatus, 'platforms[0].publishedAt:', metadataPost.platforms?.[0]?.publishedAt);
+            
+            if (metadataStatus === 'published' || metadataStatus === 'failed') {
+              console.log('[Get Late Posts] ✓✓✓ FOUND PUBLISHED STATUS IN METADATA! Status:', metadataStatus, 'PublishedAt:', metadataPublishedAt);
+              status = metadataStatus;
+              publishedAt = metadataPublishedAt;
+              shouldUpdate = true;
+              // Use existing metadata as the source
+              lateApiPostData = localPost.metadata;
+            } else {
+              console.log('[Get Late Posts] Metadata status is:', metadataStatus, '- not published/failed');
+            }
+          } else {
+            console.log('[Get Late Posts] No metadata.post found in localPost.metadata');
+          }
+          
+          // Only call Late API if we didn't find published status in metadata
+          if (!shouldUpdate && !lateApiPostData) {
+            // Check if late_post_id is a PENDING ID - if so, try to get real ID from metadata
+            let realPostId = localPost.late_post_id;
+            if (realPostId.startsWith('PENDING_') && localPost.metadata?.post?._id) {
+              realPostId = localPost.metadata.post._id;
+              console.log('[Get Late Posts] Using real Late API post ID from metadata:', realPostId, '(was:', localPost.late_post_id, ')');
+            }
+            
+            // Skip API call if still PENDING and no real ID found
+            if (realPostId.startsWith('PENDING_')) {
+              console.log('[Get Late Posts] ⚠️ Skipping API call - no real post ID available for:', realPostId);
+              continue;
+            }
+            
+            try {
+              console.log('[Get Late Posts] Calling Late API with ID:', realPostId);
+              lateApiPostData = await getPostStatus(realPostId);
+              console.log('[Get Late Posts] ✓ Fetched status from Late API for post:', realPostId);
+              
+              // Extract status and published_at from Late API response
+              const extractedStatus = lateApiPostData.status 
+                || lateApiPostData.data?.status 
+                || lateApiPostData.post?.status
+                || lateApiPostData.data?.post?.status
+                || lateApiPostData.metadata?.post?.status
+                || status;
+              
+              const extractedPublishedAt = lateApiPostData.publishedAt 
+                || lateApiPostData.published_at 
+                || lateApiPostData.data?.publishedAt
+                || lateApiPostData.post?.platforms?.[0]?.publishedAt
+                || lateApiPostData.data?.post?.platforms?.[0]?.publishedAt
+                || lateApiPostData.metadata?.post?.platforms?.[0]?.publishedAt
+                || lateApiPostData.post?.publishedAt
+                || lateApiPostData.data?.post?.publishedAt;
+              
+              console.log('[Get Late Posts] Extracted from API - status:', extractedStatus, 'publishedAt:', extractedPublishedAt);
+              
+              if (extractedStatus === 'published' || extractedStatus === 'failed') {
+                status = extractedStatus;
+                publishedAt = extractedPublishedAt;
+                shouldUpdate = true;
+                console.log('[Get Late Posts] ✓ Status changed to', status, '- will update');
+              }
+            } catch (apiError) {
+              console.error('[Get Late Posts] ❌ Failed to fetch from Late API for post', realPostId, ':', apiError.message);
+              // Continue to next post if API call fails
+              continue;
+            }
+          }
+          
+          // Update database if post is published or failed
+          if ((status === 'published' || status === 'failed') && shouldUpdate) {
+            console.log('[Get Late Posts] ===== UPDATING DATABASE =====');
+            console.log('[Get Late Posts] Status:', status, 'PublishedAt:', publishedAt);
+            
+            // Fetch account information for human-readable metadata
+            const accountInfo = [];
+            // Extract platforms from nested structure
+            const platforms = lateApiPostData?.platforms 
+              || lateApiPostData?.post?.platforms 
+              || lateApiPostData?.data?.platforms
+              || lateApiPostData?.data?.post?.platforms
+              || lateApiPostData?.metadata?.post?.platforms
+              || localPost.metadata?.post?.platforms
+              || [];
+            
+            console.log('[Get Late Posts] Found', platforms.length, 'platforms');
+            
+            if (platforms && Array.isArray(platforms) && platforms.length > 0) {
+              for (const platform of platforms) {
+                // Handle both direct accountId and nested accountId object
+                const accountId = typeof platform.accountId === 'object' 
+                  ? (platform.accountId._id || platform.accountId.id || platform.accountId)
+                  : platform.accountId;
+                
+                if (accountId) {
+                  const account = await LateAccount.findOne({
+                    where: {
+                      late_account_id: accountId,
+                      tenant_id: tenantId
+                    },
+                    attributes: ['id', 'late_account_id', 'platform', 'username', 'display_name', 'account_type', 'profile_picture']
+                  });
+                  
+                  if (account) {
+                    accountInfo.push({
+                      accountId: account.late_account_id,
+                      platform: account.platform,
+                      username: account.username,
+                      displayName: account.display_name,
+                      accountType: account.account_type,
+                      profilePicture: account.profile_picture,
+                      platformName: account.platform.charAt(0).toUpperCase() + account.platform.slice(1)
+                    });
+                  } else {
+                    // Account not found in DB, use data from Late API
+                    const platformName = platform.platform || 'unknown';
+                    const accountData = typeof platform.accountId === 'object' ? platform.accountId : {};
+                    accountInfo.push({
+                      accountId: accountId,
+                      platform: platformName,
+                      username: accountData.username || platform.username || 'N/A',
+                      displayName: accountData.displayName || accountData.profileData?.displayName || platform.displayName || platform.name || 'N/A',
+                      accountType: accountData.accountType || 'N/A',
+                      profilePicture: accountData.profilePicture || accountData.profileData?.profilePicture || 'N/A',
+                      platformName: platformName.charAt(0).toUpperCase() + platformName.slice(1)
+                    });
+                  }
+                }
+              }
+            }
+            
+            // Format metadata with human-readable account information
+            const formattedMetadata = {
+              ...(lateApiPostData || localPost.metadata),
+              accountInfo: accountInfo,
+              accountInfoFormatted: accountInfo.map(acc => 
+                `${acc.platformName} - ${acc.displayName || acc.username || acc.accountId}`
+              ).join(', '),
+              publishedPlatforms: accountInfo.map(acc => acc.platformName).join(', '),
+              originalData: lateApiPostData || localPost.metadata
+            };
+            
+            // Update LatePost table
+            const updateData = {
               status: status,
-              published_at: publishedAt ? new Date(publishedAt) : localPost.published_at,
-              metadata: lateApiPost // Store full Late API response
+              metadata: formattedMetadata
+            };
+            
+            if (publishedAt) {
+              updateData.published_at = new Date(publishedAt);
+            }
+            
+            console.log('[Get Late Posts] Update data:', {
+              status: updateData.status,
+              published_at: updateData.published_at,
+              has_metadata: !!updateData.metadata
+            });
+            
+            try {
+              await localPost.update(updateData);
+              console.log('[Get Late Posts] ✓✓✓ SUCCESSFULLY UPDATED LatePost ID:', localPost.id);
+              
+              // Verify the update
+              await localPost.reload();
+              console.log('[Get Late Posts] Verified - New status:', localPost.status, 'New published_at:', localPost.published_at);
+            } catch (updateError) {
+              console.error('[Get Late Posts] ❌❌❌ UPDATE FAILED:', updateError.message);
+              console.error('[Get Late Posts] Update error stack:', updateError.stack);
+              throw updateError; // Re-throw to be caught by outer catch
+            }
+            
+            // Reload to get updated data
+            await localPost.reload({
+              include: [{
+                model: Post,
+                as: 'post',
+                required: false
+              }]
             });
 
             // Update Post status if published
@@ -1711,33 +1993,161 @@ const getLatePosts = async (req, res) => {
               });
               if (post && post.status !== 'published') {
                 await post.update({ status: 'published' });
+                console.log('[Get Late Posts] ✓ Updated Post status to published for post_id:', post.post_id);
+              }
+            }
+          } else {
+            console.log('[Get Late Posts] No update needed - status:', status, 'shouldUpdate:', shouldUpdate);
+          }
+        } catch (error) {
+          console.error('[Get Late Posts] ❌❌❌ ERROR processing post', localPost.late_post_id, ':', error.message);
+          console.error('[Get Late Posts] Error stack:', error.stack);
+          // Continue with other posts even if one fails
+        }
+      }
+      
+      console.log('[Get Late Posts] ✓ Completed checking posts with Late API');
+    }
+
+    // STEP 5: Reload all posts from database to get updated data
+    console.log('[Get Late Posts] Step 5: Reloading all posts from database...');
+    const updatedLatePosts = await LatePost.findAll({
+      where,
+      order: [['scheduled_for', 'DESC']],
+      include: [
+        {
+          model: Post,
+          as: 'post',
+          required: false,
+          attributes: ['post_id', 'post_name', 'post_type', 'description', 'status', 'scheduled_time', 'created_at', 'created_by', 'platforms']
+        },
+        {
+          model: User,
+          as: 'creator',
+          attributes: ['id', 'name', 'email'],
+          required: false
+        }
+      ]
+    });
+
+    // Format all date fields to UTC ISO strings with proper null handling
+    // Also format metadata to include human-readable account information
+    const formattedLatePosts = updatedLatePosts.map(latePost => {
+      const formatted = latePost.toJSON ? latePost.toJSON() : { ...latePost };
+      
+      // Helper function to safely format dates
+      const formatDate = (date) => {
+        if (!date) return null;
+        try {
+          const dateObj = date instanceof Date ? date : new Date(date);
+          if (isNaN(dateObj.getTime())) return null;
+          return dateObj.toISOString();
+        } catch (error) {
+          console.warn('[Get Late Posts] Error formatting date:', date, error.message);
+          return null;
+        }
+      };
+      
+      // Convert all date fields to UTC ISO strings
+      formatted.scheduled_for = formatDate(formatted.scheduled_for);
+      formatted.published_at = formatDate(formatted.published_at);
+      formatted.created_at = formatDate(formatted.created_at);
+      formatted.updated_at = formatDate(formatted.updated_at);
+      
+      // Format dates in nested post object and add more details
+      if (formatted.post) {
+        formatted.post.scheduled_time = formatDate(formatted.post?.scheduled_time);
+        formatted.post.created_at = formatDate(formatted.post?.created_at);
+        // Ensure all post fields are included
+        formatted.post = {
+          post_id: formatted.post.post_id,
+          post_name: formatted.post.post_name,
+          post_type: formatted.post.post_type,
+          description: formatted.post.description,
+          status: formatted.post.status,
+          platforms: formatted.post.platforms || [],
+          scheduled_time: formatted.post.scheduled_time,
+          created_at: formatted.post.created_at,
+          created_by: formatted.post.created_by
+        };
+      }
+      
+      // Format metadata to extract account info and platform post URLs
+      if (formatted.metadata) {
+        // Extract account info and post URLs from nested post structure
+        const accountInfo = [];
+        const platformPostUrls = [];
+        
+        // Extract from nested post structure
+        if (formatted.metadata.post?.platforms && Array.isArray(formatted.metadata.post.platforms)) {
+          for (const platform of formatted.metadata.post.platforms) {
+            // Extract account information
+            const accountId = typeof platform.accountId === 'object' 
+              ? (platform.accountId._id || platform.accountId.id || platform.accountId)
+              : platform.accountId;
+            
+            if (accountId) {
+              const accountData = typeof platform.accountId === 'object' ? platform.accountId : {};
+              const platformName = (platform.platform || 'Unknown').charAt(0).toUpperCase() + (platform.platform || 'unknown').slice(1);
+              
+              accountInfo.push({
+                platform: platform.platform || 'unknown',
+                platformName: platformName,
+                accountId: accountId,
+                username: accountData.username || platform.username || 'N/A',
+                displayName: accountData.displayName || accountData.profileData?.displayName || platform.displayName || 'N/A',
+                accountType: accountData.accountType || 'N/A',
+                profilePicture: accountData.profilePicture || accountData.profileData?.profilePicture || null
+              });
+              
+              // Extract platform post URL
+              if (platform.platformPostUrl) {
+                platformPostUrls.push({
+                  platform: platform.platform || 'unknown',
+                  platformName: platformName,
+                  url: platform.platformPostUrl,
+                  postId: platform.platformPostId || null
+                });
               }
             }
           }
-        } catch (syncError) {
-          console.error('[Get Late Posts] Error syncing post', latePostId, ':', syncError.message);
         }
+        
+        // If metadata already has formatted account info (from sync), use it
+        if (formatted.metadata.accountInfo && formatted.metadata.accountInfo.length > 0) {
+          // Use existing account info but ensure it's properly formatted
+          accountInfo.length = 0; // Clear and use existing
+          accountInfo.push(...formatted.metadata.accountInfo.map(acc => ({
+            platform: acc.platform,
+            platformName: acc.platformName || (acc.platform ? acc.platform.charAt(0).toUpperCase() + acc.platform.slice(1) : 'Unknown'),
+            accountId: acc.accountId,
+            username: acc.username,
+            displayName: acc.displayName,
+            accountType: acc.accountType,
+            profilePicture: acc.profilePicture
+          })));
+        }
+        
+        // Store simplified metadata structure
+        formatted.metadata = {
+          accountInfo: accountInfo.length > 0 ? accountInfo : null,
+          platformPostUrls: platformPostUrls.length > 0 ? platformPostUrls : null
+        };
       }
-      console.log('[Get Late Posts] ✓ Sync completed');
-    }
+      
+      // Add account info and platform post URLs at the top level for easy access
+      formatted.accountInfo = formatted.metadata?.accountInfo || null;
+      formatted.platformPostUrls = formatted.metadata?.platformPostUrls || null;
+      
+      return formatted;
+    });
 
-    // Return combined results - prioritize Late API data if available, otherwise use local
+    // Return formatted results with clear structure
     const responseData = {
       success: true,
-      data: localLatePosts,
-      pagination: lateApiResponse?.pagination || null,
-      meta: lateApiResponse?.meta || null
+      data: formattedLatePosts,
+      count: formattedLatePosts.length
     };
-
-    // If we got data from Late API, include it in response
-    if (lateApiResponse) {
-      responseData.lateApiData = {
-        posts: lateApiPosts,
-        total: lateApiResponse.total || lateApiPosts.length,
-        page: lateApiResponse.page || lateApiQuery.page || 1,
-        limit: lateApiResponse.limit || lateApiQuery.limit || 10
-      };
-    }
 
     return res.status(200).json(responseData);
   } catch (error) {

@@ -12,10 +12,24 @@ const tenantTimezoneResponseMiddleware = (req, res, next) => {
   // Override json method to convert dates
   res.json = function(data) {
     try {
-      // Get tenant timezone from request (set by tenantScopeMiddleware or authMiddleware)
-      const tenantTimezone = req.tenant_timezone || 'UTC';
+      // Check if this is a social integration route - always use UTC for these
+      // Social integration routes are under /api/v1/social/*
+      const isSocialIntegrationRoute = req.path && (
+        req.path.startsWith('/social/') || 
+        req.path.includes('/social/') ||
+        req.originalUrl?.includes('/social/') ||
+        req.baseUrl?.includes('/social/')
+      );
       
-      // Convert all dates in the response to tenant timezone
+      // Get tenant timezone from request (set by tenantScopeMiddleware or authMiddleware)
+      // For social integration routes, always use UTC to match frontend expectations
+      const tenantTimezone = isSocialIntegrationRoute ? 'UTC' : (req.tenant_timezone || 'UTC');
+      
+      if (isSocialIntegrationRoute) {
+        console.log('[Timezone Middleware] Using UTC for social integration route:', req.path);
+      }
+      
+      // Convert all dates in the response to tenant timezone (or UTC for social routes)
       const convertedData = convertDatesToTimezone(data, tenantTimezone);
       
       // Call original json method with converted data
