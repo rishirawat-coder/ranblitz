@@ -3,6 +3,7 @@ const router = express.Router();
 const authMiddleware = require('../../../middlewares/authMiddleware');
 const tenantScopeMiddleware = require('../../../middlewares/tenantScopeMiddleware');
 const { requirePermission } = require('../../../middlewares/rbacMiddleware');
+const { checkSubscriptionLimit } = require('../../../middlewares/checkSubscriptionLimitMiddleware');
 const { PERMISSIONS } = require('../../../constants/permissions');
 const {
   createLateProfile,
@@ -51,6 +52,7 @@ router.post(
   '/profiles',
   ...protectedMiddlewares,
   // requirePermission(PERMISSIONS.social.profiles.code),
+  checkSubscriptionLimit('social_accounts'),
   validateCreateProfile,
   handleValidationErrors,
   createLateProfile
@@ -90,6 +92,7 @@ router.get(
   '/connect/:platform',
   ...protectedMiddlewares,
   // requirePermission(PERMISSIONS.social.channels.code),
+  checkSubscriptionLimit('social_accounts'),
   validateInitiateConnection,
   handleValidationErrors,
   initiateChannelConnectionHandler
@@ -106,6 +109,7 @@ router.post(
   '/connect/:platform',
   ...protectedMiddlewares,
   // requirePermission(PERMISSIONS.social.channels.code),
+  checkSubscriptionLimit('social_accounts'),
   validateCompleteConnection,
   handleValidationErrors,
   completeChannelConnectionHandler
@@ -116,6 +120,7 @@ router.post(
   '/connect/bluesky/credentials',
   ...protectedMiddlewares,
   // requirePermission(PERMISSIONS.social.channels.code),
+  checkSubscriptionLimit('social_accounts'),
   validateBlueskyCredentials,
   handleValidationErrors,
   connectBluesky
@@ -126,6 +131,7 @@ router.post(
   '/connect/linkedin/select-organization',
   ...protectedMiddlewares,
   // requirePermission(PERMISSIONS.social.channels.code),
+  checkSubscriptionLimit('social_accounts'),
   validateLinkedInOrgSelection,
   handleValidationErrors,
   selectLinkedInOrg
@@ -169,6 +175,7 @@ router.post(
   '/profiles/:profileId/clone-connection',
   ...protectedMiddlewares,
   // requirePermission(PERMISSIONS.social.channels.code),
+  checkSubscriptionLimit('social_accounts'),
   validateCloneConnection,
   handleValidationErrors,
   cloneChannelConnection
@@ -179,6 +186,7 @@ router.post(
   '/posts',
   ...protectedMiddlewares,
   // requirePermission(PERMISSIONS.social.posts.code),
+  checkSubscriptionLimit('posts'),
   validatePublishPost,
   handleValidationErrors,
   publishLatePost

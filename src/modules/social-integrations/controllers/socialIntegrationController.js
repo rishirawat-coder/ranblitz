@@ -18,7 +18,9 @@ const {
   getAccount,
   LateApiError
 } = require('../services/lateApiService');
-const { LateProfile, LateAccount, LatePost, LateAnalytics, User, Post, PostAttachment } = require('../../../models');
+const { LateProfile, LateAccount, LatePost, LateAnalytics, User, Post, PostAttachment, PlanUsage, Subscription } = require('../../../models');
+const { Op } = require('sequelize');
+const { getCurrentUTC } = require('../../../utils/dateUtils');
 
 const handleLateApiError = (res, error) => {
   if (error instanceof LateApiError) {
@@ -110,6 +112,104 @@ const extractAccountTokensAndPicture = (accountData, payload = null) => {
     refresh_token: refreshToken,
     profile_picture: profilePicture
   };
+};
+
+/**
+ * Helper function to check if usage should be reset
+ */
+function shouldResetUsage(resetDate, billingCycle, startDate) {
+  if (!resetDate) return true;
+  if (!billingCycle || !startDate) return false;
+
+  const now = getCurrentUTC();
+  const reset = new Date(resetDate);
+  const start = new Date(startDate);
+
+  if (billingCycle === 'Monthly') {
+    const monthsDiff = (now.getFullYear() - reset.getFullYear()) * 12 + 
+                       (now.getMonth() - reset.getMonth());
+    return monthsDiff >= 1;
+  } else if (billingCycle === 'Yearly') {
+    const yearsDiff = now.getFullYear() - reset.getFullYear();
+    return yearsDiff >= 1;
+  }
+
+  return false;
+}
+
+/**
+ * Increment social account usage count
+ */
+const incrementSocialAccountUsage = async (tenantId) => {
+  try {
+    console.log(`[Usage] Attempting to increment social account usage for tenant ${tenantId}`);
+    
+    // Get active subscription
+    const subscription = await Subscription.findOne({
+      where: {
+        tenant_id: tenantId,
+        status: { [Op.in]: ['Active', 'Trial'] }
+      }
+    });
+
+    if (!subscription) {
+      console.warn(`[Usage] No active subscription found for tenant ${tenantId}, skipping usage increment`);
+      return;
+    }
+
+    console.log(`[Usage] Found subscription for tenant ${tenantId}, subscription ID: ${subscription.id}`);
+
+    // Get or create usage record
+    let usage = await PlanUsage.findOne({
+      where: { tenant_id: tenantId },
+      order: [['reset_date', 'DESC']]
+    });
+
+    const now = getCurrentUTC();
+
+    if (!usage) {
+      usage = await PlanUsage.create({
+        tenant_id: tenantId,
+        posts_used: '',
+        social_accounts_used: 1,
+        storage_used_mb: 0,
+        no_of_tenant: 0,
+        reset_date: now
+      });
+      console.log(`[Usage] ✓ Created new usage record for tenant ${tenantId}, social_accounts_used: 1`);
+    } else {
+      // Check if we need to reset usage
+      const resetNeeded = shouldResetUsage(
+        usage.reset_date,
+        subscription.billing_cycle,
+        subscription.start_date
+      );
+
+      if (resetNeeded) {
+        usage = await PlanUsage.create({
+          tenant_id: tenantId,
+          posts_used: '',
+          social_accounts_used: 1,
+          storage_used_mb: usage.storage_used_mb || 0,
+          no_of_tenant: usage.no_of_tenant || 0,
+          reset_date: now
+        });
+        console.log(`[Usage] ✓ Reset usage for tenant ${tenantId}, social_accounts_used: 1`);
+      } else {
+        // Increment usage
+        const oldCount = usage.social_accounts_used;
+        const newCount = oldCount + 1;
+        await usage.update({
+          social_accounts_used: newCount
+        });
+        console.log(`[Usage] ✓ Incremented social_accounts_used for tenant ${tenantId}: ${oldCount} -> ${newCount}`);
+      }
+    }
+  } catch (error) {
+    console.error('[Usage] ✗ Error incrementing social account usage:', error);
+    console.error('[Usage] Error stack:', error.stack);
+    // Don't throw - usage tracking shouldn't break account creation
+  }
 };
 
 const createLateProfile = async (req, res) => {
@@ -425,6 +525,9 @@ const handleChannelConnectionCallback = async (req, res) => {
       console.log(`[OAuth Callback] ✓ Account updated successfully`);
     } else {
       console.log(`[OAuth Callback] ✓ New account created in database (ID: ${accountRecord.id})`);
+      
+      // Increment social account usage count when channel is successfully connected
+      await incrementSocialAccountUsage(tenantId);
     }
 
     console.log(`[OAuth Callback] ✅ Callback processing complete!`);

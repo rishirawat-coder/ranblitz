@@ -22,7 +22,7 @@ const toUTCString = (date) => {
   const dateObj = date instanceof Date ? date : new Date(date);
   if (isNaN(dateObj.getTime())) {
     return null;
-  }
+    }
   return dateObj.toISOString();
 };
 
