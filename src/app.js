@@ -55,11 +55,10 @@ app.use(helmet({
 
 // CORS setup
 const allowedOrigins = [
-  "http://13.204.198.246:5173",
-  "https://hrms.gounicrew.com",
+  "http://13.203.155.124:3000",
   "http://localhost:3000",
   "http://localhost:5173",
-  "http://localhost:5174",
+  "http://localhost:8080",
   "http://127.0.0.1:3000",
   "http://127.0.0.1:5173"
 ];
@@ -110,22 +109,32 @@ app.use(express.static(path.join(__dirname, '../public')));
 app.use(passport.initialize());
 setupPassport();
 
-// ------------- FIX: Force Swagger to use HTTP only ----------------
-const swaggerOptions = {
-  customCss: '.swagger-ui .topbar { display: none }',
-  customSiteTitle: 'Ranblitz API Documentation',
-  swaggerOptions: {
-    docExpansion: 'none',
-    filter: true,
-    showRequestDuration: true,
-    url: "http://localhost:3000/swagger.json",   // IMPORTANT FIX
-    displayRequestDuration: true,
-    tryItOutEnabled: true,
-    defaultModelsExpandDepth: -1
-  }
-};
 
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument, swaggerOptions));
+// Serve swagger.json
+app.get('/swagger.json', (req, res) => {
+  res.json(swaggerDocument);
+});
+
+// Correct order: serve first, then setup
+app.use('/api-docs', swaggerUi.serve, (req, res, next) => {
+
+  const host = req.headers.host;
+
+  const swaggerOptions = {
+    customCss: '.swagger-ui .topbar { display: none }',
+    customSiteTitle: 'Ranblitz API Documentation',
+    swaggerOptions: {
+      docExpansion: 'none',
+      filter: true,
+      showRequestDuration: true,
+      url: `http://${host}/swagger.json`,
+      tryItOutEnabled: true,
+      defaultModelsExpandDepth: -1
+    }
+  };
+
+  return swaggerUi.setup(swaggerDocument, swaggerOptions)(req, res, next);
+});
 
 // Rate limiter
 app.use('/api/v1/auth', authLimiter);
