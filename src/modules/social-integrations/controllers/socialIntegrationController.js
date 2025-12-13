@@ -1369,10 +1369,20 @@ const publishLatePost = async (req, res) => {
       }
       console.log('[Late Post Save] ✓ Final database check passed - record is persisted');
 
-      // Update Post status to scheduled if it was draft
-      if (post.status === 'draft') {
-        await post.update({ status: 'scheduled' });
-        console.log('[Late Post Save] Updated Post status to scheduled');
+      // Update Post status to scheduled if Late API call was successful
+      // When scheduling via Late API, we update status to 'scheduled' regardless of current status
+      // (except if already 'published' - don't change published posts)
+      if (lateApiSuccess) {
+        const currentStatus = post.status;
+        // Update to scheduled if not already scheduled or published
+        if (currentStatus !== 'scheduled' && currentStatus !== 'published') {
+          await post.update({ status: 'scheduled' });
+          console.log('[Late Post Save] Updated Post status from', currentStatus, 'to scheduled');
+        } else if (currentStatus === 'scheduled') {
+          console.log('[Late Post Save] Post status is already scheduled - no update needed');
+        } else if (currentStatus === 'published') {
+          console.log('[Late Post Save] Post is already published - not updating status');
+        }
       }
 
       console.log('[Late Post Save] ===== Database save completed successfully =====');
@@ -1788,10 +1798,51 @@ const rescheduleLatePost = async (req, res) => {
       });
     }
 
-    // Reschedule in Late API
-    const payload = await reschedulePost(latePost.late_post_id, {
+    // Check if late_post_id is a PENDING ID - if so, try to get real ID from metadata
+    let realLatePostId = latePost.late_post_id;
+    if (realLatePostId && realLatePostId.startsWith('PENDING_')) {
+      // Try to extract real ID from metadata
+      if (latePost.metadata?.post?._id) {
+        realLatePostId = latePost.metadata.post._id;
+        console.log('[Reschedule Late Post] Using real Late API post ID from metadata:', realLatePostId, '(was:', latePost.late_post_id, ')');
+      } else if (latePost.metadata?.data?.post?._id) {
+        realLatePostId = latePost.metadata.data.post._id;
+        console.log('[Reschedule Late Post] Using real Late API post ID from metadata.data:', realLatePostId, '(was:', latePost.late_post_id, ')');
+      } else {
+        // No real ID available - post may not have been successfully created in Late API
+        return res.status(400).json({
+          success: false,
+          message: 'Cannot reschedule post. The post has not been successfully created in Late API yet. Please schedule it first.',
+          details: {
+            late_post_id: latePost.late_post_id,
+            status: latePost.status
+          }
+        });
+      }
+    }
+
+    // Get current status from latePost to preserve it during reschedule
+    // Late API might reset status to 'draft' if not explicitly provided
+    const currentStatus = latePost.status || 
+                          latePost.metadata?.post?.status || 
+                          latePost.metadata?.data?.post?.status || 
+                          'scheduled';
+    
+    // Reschedule in Late API using the real post ID
+    // Include status to prevent Late API from resetting it to 'draft'
+    const reschedulePayload = {
       scheduledFor: scheduledFor
-    });
+    };
+    
+    // Preserve status if it's 'scheduled' to prevent reset to 'draft'
+    if (currentStatus === 'scheduled') {
+      reschedulePayload.status = 'scheduled';
+      console.log('[Reschedule Late Post] Preserving status as "scheduled" to prevent reset to draft');
+    }
+
+    reschedulePayload.status = 'scheduled';
+    
+    const payload = await reschedulePost(realLatePostId, reschedulePayload);
 
     // Update in our database
     await latePost.update({

@@ -58,6 +58,7 @@
     "speakeasy": "^2.0.0",
     "stripe": "^19.2.0",
     "swagger-ui-express": "^5.0.1",
+    "systeminformation": "^5.27.13",
     "uuid": "^13.0.0",
     "winston": "^3.18.3",
     "zod": "^3.25.76"

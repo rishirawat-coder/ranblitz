@@ -21,6 +21,7 @@ const {
 const { mediaAssetsRouter } = require('../../modules/media/routes');
 const { recurringPaymentRouter } = require('../../modules/recurring-payments/routes');
 const { socialIntegrationRouter } = require('../../modules/social-integrations/routes');
+const { getHealthInfo } = require('../../services/healthService');
 
 const router = express.Router();
 
@@ -47,12 +48,18 @@ router.use('/recurring-payments', recurringPaymentRouter);
 router.use('/social', socialIntegrationRouter);
 
 // Health check endpoint
-router.get('/health', (req, res) => {
-  res.status(200).json({
-    status: 'ok',
-    timestamp: new Date().toISOString(),
-    version: process.env.npm_package_version || '1.0.0'
-  });
+router.get('/health', async (req, res) => {
+  try {
+    const healthInfo = await getHealthInfo();
+    const statusCode = healthInfo.status === 'healthy' ? 200 : healthInfo.status === 'degraded' ? 200 : 503;
+    res.status(statusCode).json(healthInfo);
+  } catch (error) {
+    res.status(503).json({
+      status: 'unhealthy',
+      error: error.message,
+      timestamp: new Date().toISOString()
+    });
+  }
 });
 
 module.exports = router;

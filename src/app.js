@@ -171,15 +171,34 @@ app.use(errorLogger);
 app.use(errorHandler);
 
 // Health check
-app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok' });
+const { getHealthInfo } = require('./services/healthService');
+app.get('/health', async (req, res) => {
+  try {
+    const healthInfo = await getHealthInfo();
+    const statusCode = healthInfo.status === 'healthy' ? 200 : healthInfo.status === 'degraded' ? 200 : 503;
+    res.status(statusCode).json(healthInfo);
+  } catch (error) {
+    res.status(503).json({
+      status: 'unhealthy',
+      error: error.message,
+      timestamp: new Date().toISOString()
+    });
+  }
 });
 
 // DB & Redis and start server
 const startServer = async () => {
   try {
     await connectDB();
-    await connectRedis();
+    
+    // Try to connect Redis, but don't fail if it doesn't connect
+    // The app will work without Redis, just without caching
+    try {
+      await connectRedis();
+    } catch (redisError) {
+      console.warn('Redis connection failed, continuing without cache:', redisError.message);
+      console.warn('API will work but without Redis caching benefits');
+    }
     
     const PORT = process.env.PORT || 3000;
     app.listen(PORT, () => {

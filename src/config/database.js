@@ -10,18 +10,19 @@ const commonDialectOptions = {
 };
 
 const commonPool = {
-  max: 5,
-  min: 0,
+  max: 50,  // Increased for high concurrency (1000+ RPS)
+  min: 5,   // Keep minimum connections warm
   acquire: 30000,
   idle: 10000,
+  evict: 1000, // Check for idle connections every second
 };
 
 const config = {
   development: {
     url: process.env.DATABASE_URL,
     dialect: 'postgres',
-    logging: console.log,
-    timezone: '+00:00',              // Store all dates in UTC
+    timezone: '+00:00', 
+    logging: false,             // Store all dates in UTC
     dialectOptions: {
       ...commonDialectOptions,
     },
@@ -52,10 +53,11 @@ const config = {
       },
     },
     pool: {
-      max: 10,
-      min: 2,
+      max: 100,  // High concurrency production (1000+ RPS)
+      min: 10,   // Keep more connections warm
       acquire: 30000,
       idle: 10000,
+      evict: 1000,
     },
   },
 };
