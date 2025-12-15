@@ -272,9 +272,45 @@ const createPost = async (payload, context) => {
 const updatePost = async (postId, payload, context) => {
   return sequelize.transaction(async (transaction) => {
     const post = await ensurePost(postId, context.tenantId, transaction);
-    const changes = computeDifferences(post, payload);
+    const { attachments, ...postPayload } = payload;
+    const changes = computeDifferences(post, postPayload);
 
-    await post.update(payload, { transaction });
+    await post.update(postPayload, { transaction });
+
+    // If attachments were provided, replace existing attachments with the new set
+    if (attachments !== undefined) {
+      // Fetch existing attachments for logging
+      const existingAttachments = await PostAttachment.findAll({
+        where: { post_id: post.post_id, tenant_id: context.tenantId },
+        transaction
+      });
+
+      // Remove existing attachments
+      await PostAttachment.destroy({
+        where: { post_id: post.post_id, tenant_id: context.tenantId },
+        transaction
+      });
+
+      // Add new attachments if provided
+      if (attachments.length > 0) {
+        const records = attachments.map((attachment) => ({
+          tenant_id: context.tenantId,
+          post_id: post.post_id,
+          file_url: attachment.file_url,
+          file_type: attachment.file_type,
+          file_size: attachment.file_size
+        }));
+        await PostAttachment.bulkCreate(records, { transaction });
+      }
+
+      // Log attachment change
+      changes.push({
+        field: 'attachments',
+        oldValue: `${existingAttachments.length} attachment(s)`,
+        newValue: `${attachments.length} attachment(s)`
+      });
+    }
+
     await logChanges(
       post.post_id,
       context.tenantId,
@@ -283,7 +319,7 @@ const updatePost = async (postId, payload, context) => {
       transaction
     );
 
-    return post;
+    return getPostById(post.post_id, context.tenantId, { transaction });
   });
 };
 

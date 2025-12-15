@@ -5230,7 +5230,12 @@
           "type": "string",
           "enum": ["draft", "review", "approved", "scheduled", "published"]
         },
-        "scheduled_time": {"type": "string", "format": "date-time"}
+        "scheduled_time": {"type": "string", "format": "date-time"},
+        "attachments": {
+          "type": "array",
+          "description": "Optional attachments metadata. When provided, replaces all existing attachments. Upload files first to obtain URLs.",
+          "items": {"$ref": "#/definitions/PostAttachment"}
+        }
       }
     },
     "PostActionRequest": {

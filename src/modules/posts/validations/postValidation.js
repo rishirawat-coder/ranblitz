@@ -43,7 +43,8 @@ const createPostSchema = basePostSchema.extend({
 
 const updatePostSchema = basePostSchema
   .extend({
-    status: statusEnum.optional()
+    status: statusEnum.optional(),
+    attachments: z.array(attachmentSchema).optional()
   })
   .partial()
   .refine((data) => Object.keys(data).length > 0, {

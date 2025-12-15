@@ -21,6 +21,7 @@ const {
 const { LateProfile, LateAccount, LatePost, LateAnalytics, User, Post, PostAttachment, PlanUsage, Subscription } = require('../../../models');
 const { Op } = require('sequelize');
 const { getCurrentUTC } = require('../../../utils/dateUtils');
+const { POST_STATUSES } = require('../../posts/constants');
 
 const handleLateApiError = (res, error) => {
   if (error instanceof LateApiError) {
@@ -1029,6 +1030,14 @@ const publishLatePost = async (req, res) => {
       });
     }
 
+    // Only approved posts can be scheduled to Late
+    if (post.status !== POST_STATUSES.APPROVED) {
+      return res.status(400).json({
+        success: false,
+        message: 'Post must be approved before it can be scheduled on Late.'
+      });
+    }
+
     // Prepare Late API payload from our Post model
     // Build platforms array from accountIds if provided, otherwise use post.platforms
     let platforms = [];
@@ -1120,23 +1129,50 @@ const publishLatePost = async (req, res) => {
 
     // Determine scheduledFor - prioritize request body, then post.scheduled_time
     let scheduledFor = null;
+    let scheduledDate = null;
     if (req.body.scheduledFor) {
       console.log('[Late Post Save] Using scheduledFor from request body:', req.body.scheduledFor);
-      scheduledFor = new Date(req.body.scheduledFor).toISOString();
+      scheduledDate = new Date(req.body.scheduledFor);
+      if (isNaN(scheduledDate.getTime())) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid scheduledFor date format. Must be a valid ISO8601 date.'
+        });
+      }
+      scheduledFor = scheduledDate.toISOString();
       console.log('[Late Post Save] Scheduled for:', scheduledFor);
     } else if (post.scheduled_time) {
-      scheduledFor = post.scheduled_time.toISOString();
+      scheduledDate = new Date(post.scheduled_time);
+      scheduledFor = scheduledDate.toISOString();
     }
 
-    // Build payload, only including fields that have values
+    // Build payload according to Late API documentation: https://docs.getlate.dev/core/posts
     const latePayload = {
       content: post.description || '',
-      platforms: platforms
+      platforms: platforms,
+      isDraft: false, // Explicitly set to false when scheduling (per Late API docs)
+      timezone: 'UTC' // Explicitly set timezone (defaults to UTC but being explicit)
     };
 
-    // Only add scheduledFor if it's provided
+    // Only add scheduledFor if it's provided and in the future
     if (scheduledFor) {
+      // Validate that scheduledFor is in the future
+      if (scheduledDate <= new Date()) {
+        return res.status(400).json({
+          success: false,
+          message: 'scheduledFor must be a future date. Use publishNow: true for immediate publishing.'
+        });
+      }
       latePayload.scheduledFor = scheduledFor;
+      // Explicitly set status to 'scheduled' when scheduling for a future date
+      // This prevents the Late API from defaulting to 'draft'
+      latePayload.status = 'scheduled';
+    } else {
+      // If no scheduledFor, check if we should publish immediately
+      // For now, we'll default to draft if no scheduledFor is provided
+      // (This can be changed based on business logic)
+      latePayload.isDraft = true;
+      latePayload.status = 'draft';
     }
 
     // Only add mediaItems if there are any
@@ -1172,18 +1208,24 @@ const publishLatePost = async (req, res) => {
         statusCode: lateApiError.statusCode,
         details: lateApiError.details
       });
-      
-      // Generate a temporary ID for database storage
-      latePostId = 'PENDING_' + Date.now() + '_' + post.post_id;
-      console.log('[Late API Request] Using temporary late_post_id for database:', latePostId);
-      
-      // Create a minimal payload for database storage
-      payload = {
-        _id: latePostId,
-        status: 'pending',
-        error: lateApiError.message,
-        scheduled: false
-      };
+      // Cleanup any existing LatePost record for this post since scheduling failed
+      try {
+        const deleted = await LatePost.destroy({
+          where: {
+            post_id: post.post_id,
+            tenant_id: tenantId
+          }
+        });
+        console.log('[Late Post Save] Removed existing LatePost records after Late API failure. Deleted count:', deleted);
+      } catch (cleanupError) {
+        console.error('[Late Post Save] Failed to remove LatePost records after Late API failure:', cleanupError);
+      }
+
+      return res.status(502).json({
+        success: false,
+        message: 'Late API failed to schedule the post. No scheduling data was saved locally.',
+        details: lateApiError.details || { error: lateApiError.message }
+      });
     }
 
     // Extract profile ID from platforms (first platform's profileId)
@@ -1751,6 +1793,36 @@ const rescheduleLatePost = async (req, res) => {
         message: 'scheduledFor is required'
       });
     }
+    
+    // Validate and format scheduledFor to ISO8601 format (required by Late API)
+    let formattedScheduledFor;
+    try {
+      const scheduledDate = new Date(scheduledFor);
+      if (isNaN(scheduledDate.getTime())) {
+        return res.status(400).json({
+          success: false,
+          message: 'scheduledFor must be a valid date in ISO8601 format (e.g., 2023-11-01T10:00:00Z)'
+        });
+      }
+      
+      // Ensure it's in the future
+      if (scheduledDate <= new Date()) {
+        return res.status(400).json({
+          success: false,
+          message: 'scheduledFor must be a future date'
+        });
+      }
+      
+      // Format to ISO8601 with 'Z' suffix (UTC)
+      formattedScheduledFor = scheduledDate.toISOString();
+      console.log('[Reschedule Late Post] Formatted scheduledFor to ISO8601:', formattedScheduledFor);
+    } catch (error) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid scheduledFor format. Must be ISO8601 (e.g., 2023-11-01T10:00:00Z)',
+        error: error.message
+      });
+    }
 
     // Find post in our system
     let post = null;
@@ -1821,40 +1893,275 @@ const rescheduleLatePost = async (req, res) => {
       }
     }
 
-    // Get current status from latePost to preserve it during reschedule
-    // Late API might reset status to 'draft' if not explicitly provided
+    // Get current status from latePost to determine if we need to schedule or just reschedule
     const currentStatus = latePost.status || 
                           latePost.metadata?.post?.status || 
                           latePost.metadata?.data?.post?.status || 
                           'scheduled';
     
-    // Reschedule in Late API using the real post ID
-    // Include status to prevent Late API from resetting it to 'draft'
+    // Get the original post if not already loaded (needed for content and platforms)
+    if (!post) {
+      post = await Post.findOne({
+        where: {
+          post_id: latePost.post_id,
+          tenant_id: tenantId
+        },
+        include: [{
+          model: PostAttachment,
+          as: 'attachments',
+          required: false
+        }]
+      });
+    }
+    
+    // Only approved (or already scheduled) posts can be (re)scheduled on Late
+    const effectiveStatus = post?.status || latePost.status;
+    if (effectiveStatus &&
+        effectiveStatus !== POST_STATUSES.APPROVED &&
+        effectiveStatus !== POST_STATUSES.SCHEDULED) {
+      return res.status(400).json({
+        success: false,
+        message: 'Post must be approved before it can be scheduled or rescheduled on Late.'
+      });
+    }
+    
+    // According to Late API docs (https://docs.getlate.dev/core/posts):
+    // - If post is in 'draft' status, we should use POST /posts (create) with isDraft: false
+    // - If post is already 'scheduled', we use PUT /posts/{postId} (update)
+    // - Late API requires ALL fields when updating to prevent status reset to draft:
+    //   1. content (required)
+    //   2. platforms (required - must not be empty)
+    //   3. scheduledFor (required - use ISO8601 format ending with 'Z')
+    //   4. status: 'scheduled' (explicitly set to prevent reset to draft)
+    //   5. isDraft: false (explicitly set when converting from draft to scheduled)
+    
+    // Extract platforms - ensure they're in the correct format
+    let platforms = latePost.platforms || post?.platforms || [];
+    
+    // Platforms should already be in Late API format (array of objects with platform and accountId)
+    // But handle case where they might be strings or need conversion
+    if (Array.isArray(platforms) && platforms.length > 0) {
+      // Check if platforms are already in correct format (objects with platform/accountId)
+      const firstPlatform = platforms[0];
+      if (typeof firstPlatform === 'string') {
+        // Convert string array to Late API format
+        platforms = platforms.map(p => ({
+          platform: p.toLowerCase(),
+          accountId: null // Will need accountId from metadata or request
+        }));
+      } else if (firstPlatform && typeof firstPlatform === 'object' && !firstPlatform.platform) {
+        // Might be in wrong format, try to extract
+        platforms = platforms.map(p => {
+          if (p.platform) return p;
+          // Try to extract from nested structure
+          return {
+            platform: (p.name || p.type || '').toLowerCase(),
+            accountId: p.accountId || p.id || null
+          };
+        }).filter(p => p && p.platform);
+      }
+      // If already in correct format (has platform property), use as is
+    }
+    
+    // Validate platforms are not empty
+    if (!platforms || platforms.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot reschedule post: platforms are required. The post must have at least one platform configured.',
+        details: {
+          late_post_id: latePost.late_post_id,
+          post_id: latePost.post_id,
+          available_platforms: latePost.platforms || post?.platforms || []
+        }
+      });
+    }
+    
+    // Build reschedule payload according to Late API documentation
+    // If post is in draft status, we need to use publishPost (POST) instead of reschedulePost (PUT)
+    const isDraftPost = currentStatus === 'draft' || currentStatus === 'pending';
+    
+    if (isDraftPost) {
+      // For draft posts, we need to create a new scheduled post (POST /posts)
+      // This is essentially scheduling a draft post for the first time
+      console.log('[Reschedule Late Post] Post is in draft/pending state. Creating new scheduled post via POST /posts');
+      
+      // Ensure we have the post loaded
+      if (!post) {
+        post = await Post.findOne({
+          where: {
+            post_id: latePost.post_id,
+            tenant_id: tenantId
+          },
+          include: [{
+            model: PostAttachment,
+            as: 'attachments',
+            required: false
+          }]
+        });
+      }
+      
+      if (!post) {
+        return res.status(404).json({
+          success: false,
+          message: 'Original post not found for scheduling.'
+        });
+      }
+      
+      // Re-fetch post details including attachments for the full payload (in case attachments weren't loaded)
+      const fullPost = await Post.findOne({
+        where: { post_id: post.post_id, tenant_id: tenantId },
+        include: [{ model: PostAttachment, as: 'attachments', required: false }]
+      });
+
+      if (!fullPost) {
+        return res.status(404).json({
+          success: false,
+          message: 'Original post details not found for scheduling.'
+        });
+      }
+
+      // Extract media items from attachments
+      const scheduleMediaItems = [];
+      if (fullPost.attachments && Array.isArray(fullPost.attachments) && fullPost.attachments.length > 0) {
+        scheduleMediaItems.push(...fullPost.attachments.map(attachment => {
+          const fileType = attachment.file_type || '';
+          let mediaType = 'image';
+          if (fileType.includes('video')) mediaType = 'video';
+          
+          let url = attachment.file_url;
+          if (url && !url.match(/^https?:\/\//)) {
+            url = `https://${url}`;
+          }
+          
+          return {
+            type: mediaType,
+            url: url
+          };
+        }));
+      } else if (latePost.media_items && Array.isArray(latePost.media_items) && latePost.media_items.length > 0) {
+        scheduleMediaItems.push(...latePost.media_items);
+      }
+
+      // Build full schedule payload for draft post
+      const schedulePayload = {
+        content: fullPost.description || latePost.content || '',
+        platforms: platforms,
+        scheduledFor: formattedScheduledFor,
+        status: 'scheduled',
+        isDraft: false, // Explicitly set to false when scheduling
+        timezone: 'UTC',
+        ...(scheduleMediaItems.length > 0 && { mediaItems: scheduleMediaItems })
+      };
+      
+      console.log('[Reschedule Late Post] Scheduling draft post with payload:', JSON.stringify({
+        ...schedulePayload,
+        mediaItems: schedulePayload.mediaItems ? `${schedulePayload.mediaItems.length} items` : 'none',
+        platforms: schedulePayload.platforms?.length || 0
+      }, null, 2));
+      
+      // Use publishPost (POST) to schedule the draft post
+      const newPayload = await publishPost(schedulePayload);
+      
+      // Update late_post_id if we got a new one
+      let updatedLatePostId = realLatePostId;
+      if (newPayload?._id || newPayload?.id || newPayload?.data?._id || newPayload?.data?.id) {
+        const newLatePostId = newPayload._id || newPayload.id || newPayload.data?._id || newPayload.data?.id;
+        if (newLatePostId && newLatePostId !== realLatePostId) {
+          console.log('[Reschedule Late Post] Got new late_post_id from schedule:', newLatePostId);
+          updatedLatePostId = newLatePostId;
+        }
+      }
+      
+      // Update in our database
+      await latePost.update({
+        late_post_id: updatedLatePostId,
+        scheduled_for: new Date(formattedScheduledFor),
+        status: 'scheduled',
+        metadata: newPayload
+      });
+
+      // Update Post scheduled_time and status
+      if (post) {
+        await post.update({
+          scheduled_time: new Date(formattedScheduledFor),
+          status: 'scheduled'
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: 'Draft post scheduled successfully',
+        data: {
+          ...newPayload,
+          post: post ? {
+            post_id: post.post_id,
+            scheduled_time: post.scheduled_time,
+            status: post.status
+          } : null,
+          latePost: {
+            id: latePost.id,
+            late_post_id: updatedLatePostId,
+            scheduled_for: latePost.scheduled_for,
+            status: latePost.status
+          }
+        }
+      });
+    }
+    
+    // For already scheduled posts, use PUT /posts/{postId} to update
+    // Build reschedule payload - use same field names as initial scheduling (scheduledFor, not schedule_time)
     const reschedulePayload = {
-      scheduledFor: scheduledFor
+      content: post?.description || latePost.content || '',
+      platforms: platforms,
+      scheduledFor: formattedScheduledFor, // Use scheduledFor (camelCase) - same as initial scheduling
+      status: 'scheduled', // Explicitly set to prevent reset to draft
+      isDraft: false, // Explicitly set to false (per Late API docs)
+      timezone: 'UTC' // Explicitly set timezone
     };
     
-    // Preserve status if it's 'scheduled' to prevent reset to 'draft'
-    if (currentStatus === 'scheduled') {
-      reschedulePayload.status = 'scheduled';
-      console.log('[Reschedule Late Post] Preserving status as "scheduled" to prevent reset to draft');
+    // Add media items if available (some platforms require them)
+    if (latePost.media_items && Array.isArray(latePost.media_items) && latePost.media_items.length > 0) {
+      reschedulePayload.mediaItems = latePost.media_items;
+    } else if (post?.attachments && Array.isArray(post.attachments) && post.attachments.length > 0) {
+      // Extract media items from attachments
+      const mediaItems = post.attachments.map(attachment => {
+        const fileType = attachment.file_type || '';
+        let mediaType = 'image';
+        if (fileType.includes('video')) mediaType = 'video';
+        if (fileType.includes('gif')) mediaType = 'image';
+        
+        return {
+          type: mediaType,
+          url: attachment.file_url
+        };
+      });
+      if (mediaItems.length > 0) {
+        reschedulePayload.mediaItems = mediaItems;
+      }
     }
-
-    reschedulePayload.status = 'scheduled';
+    
+    console.log('[Reschedule Late Post] Reschedule payload (with all required fields):', JSON.stringify({
+      ...reschedulePayload,
+      mediaItems: reschedulePayload.mediaItems ? `${reschedulePayload.mediaItems.length} items` : 'none',
+      platforms: reschedulePayload.platforms?.length || 0
+    }, null, 2));
     
     const payload = await reschedulePost(realLatePostId, reschedulePayload);
 
     // Update in our database
     await latePost.update({
-      scheduled_for: new Date(scheduledFor),
+      scheduled_for: new Date(formattedScheduledFor),
+      status: 'scheduled', // Ensure status is set to scheduled
       metadata: payload
     });
 
-    // Update Post scheduled_time
+    // Update Post scheduled_time and status
     if (post) {
       await post.update({
-        scheduled_time: new Date(scheduledFor)
+        scheduled_time: new Date(formattedScheduledFor),
+        status: 'scheduled' // Ensure post status is also updated to scheduled
       });
+      console.log('[Reschedule Late Post] Updated Post scheduled_time and status to scheduled');
     }
 
     return res.status(200).json({
