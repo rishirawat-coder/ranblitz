@@ -5,6 +5,7 @@ const paypalService = require('../utils/paypalService');
 const cashfreeService = require('../utils/cashfreeService');
 const razorpayService = require('../utils/razorpayService');
 const { convertForProvider, getProviderCurrency } = require('../utils/currencyConverter');
+const { getRedisClient } = require('../loaders/redis');
 
 /**
  * Helper: Check if user has ever purchased a paid plan
@@ -939,6 +940,15 @@ const capturePayment = async (req, res) => {
     // Usage is created during signup - do not create new usage record here
     // Usage is tenant-based, not subscription-based
 
+    // Invalidate cached subscription for this org so next read reflects the new subscription state
+    try {
+      const redis = getRedisClient();
+      const cacheKey = `subscription:org:${effectiveTenantId}`;
+      await redis.del(cacheKey);
+    } catch (redisErr) {
+      console.warn('[Subscription Cache] Failed to invalidate cache after capturePayment:', redisErr.message);
+    }
+
     return res.status(201).json({
       success: true,
       provider: paymentProvider,
@@ -1054,9 +1064,18 @@ const subscribeToPlan = async (req, res) => {
     // Usage is created during signup - do not create new usage record here
     // Usage is tenant-based, not subscription-based
 
-    res.status(201).json({ 
+    // Invalidate cached subscription for this org so next read reflects the new subscription
+    try {
+      const redis = getRedisClient();
+      const cacheKey = `subscription:org:${tenant_id}`;
+      await redis.del(cacheKey);
+    } catch (redisErr) {
+      console.warn('[Subscription Cache] Failed to invalidate cache after subscribeToPlan:', redisErr.message);
+    }
+
+    res.status(201).json({
       message: 'Subscription created successfully',
-      subscription 
+      subscription
     });
   } catch (error) {
     console.error('Subscribe error:', error);
@@ -1071,6 +1090,21 @@ const getSubscriptionByOrgId = async (req, res) => {
   try {
     const { orgId } = req.params;
 
+    const cacheKey = `subscription:org:${orgId}`;
+    const cacheTTL = 300; // seconds
+
+    // Attempt to read from cache first
+    try {
+      const redis = getRedisClient();
+      const cached = await redis.get(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        return res.status(200).json(parsed);
+      }
+    } catch (redisErr) {
+      console.warn('[Subscription Cache] Redis get failed, using DB:', redisErr.message);
+    }
+
     const subscription = await Subscription.findOne({
       where: {
         tenant_id: orgId,
@@ -1078,7 +1112,8 @@ const getSubscriptionByOrgId = async (req, res) => {
       },
       include: [
         { model: Plan }
-      ]
+      ],
+      logging: false
     });
 
     // Get usage separately (usage is tenant-based, not subscription-based)
@@ -1087,18 +1122,36 @@ const getSubscriptionByOrgId = async (req, res) => {
       usage = await PlanUsage.findOne({
         where: { tenant_id: orgId },
         order: [['reset_date', 'DESC']],
-        limit: 1
+        limit: 1,
+        logging: false
       });
     }
 
     if (!subscription) {
+      // Negative cache to avoid repeated DB hits for missing subscription
+      try {
+        const redis = getRedisClient();
+        await redis.setEx(cacheKey, 60, JSON.stringify({ subscription: null, usage: null }));
+      } catch (redisErr) {
+        console.warn('[Subscription Cache] Redis set (negative) failed:', redisErr.message);
+      }
       return res.status(404).json({ message: 'Active subscription not found' });
     }
 
-    res.status(200).json({ 
+    const responsePayload = {
       subscription,
       usage: usage || null
-    });
+    };
+
+    // Populate cache (best effort)
+    try {
+      const redis = getRedisClient();
+      await redis.setEx(cacheKey, cacheTTL, JSON.stringify(responsePayload));
+    } catch (redisErr) {
+      console.warn('[Subscription Cache] Redis set failed:', redisErr.message);
+    }
+
+    res.status(200).json(responsePayload);
   } catch (error) {
     console.error('Get subscription error:', error);
     res.status(500).json({ message: 'Internal server error' });
@@ -1175,9 +1228,27 @@ const renewSubscription = async (req, res) => {
     // Do not reset or create new usage records when renewing subscriptions
     // Usage persists across subscription changes
 
-    res.status(200).json({ 
+    // Invalidate cached subscription for this org so next read reflects the renewed subscription
+    try {
+      const redis = getRedisClient();
+      const cacheKey = `subscription:org:${currentSubscription.tenant_id}`;
+      await redis.del(cacheKey);
+    } catch (redisErr) {
+      console.warn('[Subscription Cache] Failed to invalidate cache after renewSubscription:', redisErr.message);
+    }
+
+    // Invalidate cached subscription for this org so next read reflects the renewed/updated subscription
+    try {
+      const redis = getRedisClient();
+      const cacheKey = `subscription:org:${currentSubscription.tenant_id}`;
+      await redis.del(cacheKey);
+    } catch (redisErr) {
+      console.warn('[Subscription Cache] Failed to invalidate cache after renewSubscription:', redisErr.message);
+    }
+
+    res.status(200).json({
       message: 'Subscription renewed successfully',
-      subscription: currentSubscription 
+      subscription: currentSubscription
     });
   } catch (error) {
     console.error('Renew subscription error:', error);
@@ -1367,6 +1438,15 @@ const forceActivatePlan = async (req, res) => {
     // Reload subscription to get updated remark
     await upcomingSubscription.reload();
 
+    // Invalidate cached subscription for this org so next read reflects the activated plan
+    try {
+      const redis = getRedisClient();
+      const cacheKey = `subscription:org:${effectiveTenantId}`;
+      await redis.del(cacheKey);
+    } catch (redisErr) {
+      console.warn('[Subscription Cache] Failed to invalidate cache after forceActivatePlan:', redisErr.message);
+    }
+
     return res.status(200).json({
       success: true,
       message: 'Plan force activated successfully',
@@ -1402,6 +1482,15 @@ const cancelSubscription = async (req, res) => {
       status: 'Cancelled',
       auto_renew: false
     });
+
+    // Invalidate cached subscription for this org so next read reflects cancellation
+    try {
+      const redis = getRedisClient();
+      const cacheKey = `subscription:org:${subscription.tenant_id}`;
+      await redis.del(cacheKey);
+    } catch (redisErr) {
+      console.warn('[Subscription Cache] Failed to invalidate cache after cancelSubscription:', redisErr.message);
+    }
 
     res.status(200).json({ message: 'Subscription cancelled successfully' });
   } catch (error) {

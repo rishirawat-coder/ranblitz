@@ -13,7 +13,7 @@ const commonPool = {
   max: 50,  // Increased for high concurrency (1000+ RPS)
   min: 5,   // Keep minimum connections warm
   acquire: 30000,
-  idle: 10000,
+  idle: 10000,  
   evict: 1000, // Check for idle connections every second
 };
 
@@ -63,9 +63,10 @@ const config = {
 };
 
 // Sequelize instance (for runtime use)
+// Disable ALL SQL logging globally
 const sequelize = new Sequelize(process.env.DATABASE_URL, {
   dialect: 'postgres',
-  logging: process.env.NODE_ENV === 'development' ? console.log : false,
+  logging: false,
   timezone: '+00:00', // Forces Sequelize to use UTC for date writes
   dialectOptions: commonDialectOptions,
   pool: commonPool,
