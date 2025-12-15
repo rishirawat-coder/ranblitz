@@ -1,5 +1,28 @@
 const { Plan } = require('../models');
 const { PERMISSIONS } = require('../constants/permissions');
+const { getRedisClient } = require('../loaders/redis');
+
+// Helper: invalidate all cached plan entries (both list + by-id)
+const invalidatePlanCache = async () => {
+  try {
+    const redis = getRedisClient();
+    const pattern = 'plans:*';
+    let cursor = '0';
+
+    do {
+      const result = await redis.scan(cursor, { MATCH: pattern, COUNT: 100 });
+      cursor = result.cursor;
+      const keys = result.keys;
+
+      if (keys && keys.length > 0) {
+        await redis.del(keys);
+      }
+    } while (cursor !== '0');
+  } catch (error) {
+    // Best-effort only – don't break API if Redis is unavailable
+    console.warn('[Plan Cache] Failed to invalidate cache:', error.message);
+  }
+};
 
 /**
  * Create a new plan
@@ -49,6 +72,9 @@ const createPlan = async (req, res) => {
       is_active: true
     });
 
+    // Invalidate cached plan lists/details so subsequent reads see the new plan
+    await invalidatePlanCache();
+
     res.status(201).json({ message: 'Plan created successfully', plan });
   } catch (error) {
     console.error('Create plan error:', error);
@@ -74,12 +100,42 @@ const getAllPlans = async (req, res) => {
       where.billing_cycle = billing_cycle;
     }
 
+    // Build a cache key based on filters
+    const cacheKey = `plans:list:${JSON.stringify({
+      is_active: is_active ?? null,
+      plan_type: plan_type || null,
+      billing_cycle: billing_cycle || null
+    })}`;
+    const cacheTTL = 300; // seconds
+
+    // Try to return cached result first
+    try {
+      const redis = getRedisClient();
+      const cached = await redis.get(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        return res.status(200).json(parsed);
+      }
+    } catch (redisErr) {
+      console.warn('[Plan Cache] Redis get failed, using DB:', redisErr.message);
+    }
+
     const plans = await Plan.findAll({
       where,
       order: [['created_at', 'DESC']]
     });
 
-    res.status(200).json({ plans });
+    const responsePayload = { plans };
+
+    // Populate cache (best effort)
+    try {
+      const redis = getRedisClient();
+      await redis.setEx(cacheKey, cacheTTL, JSON.stringify(responsePayload));
+    } catch (redisErr) {
+      console.warn('[Plan Cache] Redis set failed:', redisErr.message);
+    }
+
+    res.status(200).json(responsePayload);
   } catch (error) {
     console.error('Get plans error:', error);
     res.status(500).json({ message: 'Internal server error' });
@@ -93,13 +149,38 @@ const getPlanById = async (req, res) => {
   try {
     const { id } = req.params;
 
+    const cacheKey = `plans:byId:${id}`;
+    const cacheTTL = 300; // seconds
+
+    // Try cache first
+    try {
+      const redis = getRedisClient();
+      const cached = await redis.get(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        return res.status(200).json(parsed);
+      }
+    } catch (redisErr) {
+      console.warn('[Plan Cache] Redis get byId failed, using DB:', redisErr.message);
+    }
+
     const plan = await Plan.findByPk(id);
 
     if (!plan) {
       return res.status(404).json({ message: 'Plan not found' });
     }
 
-    res.status(200).json({ plan });
+    const responsePayload = { plan };
+
+    // Populate cache (best effort)
+    try {
+      const redis = getRedisClient();
+      await redis.setEx(cacheKey, cacheTTL, JSON.stringify(responsePayload));
+    } catch (redisErr) {
+      console.warn('[Plan Cache] Redis set byId failed:', redisErr.message);
+    }
+
+    res.status(200).json(responsePayload);
   } catch (error) {
     console.error('Get plan error:', error);
     res.status(500).json({ message: 'Internal server error' });
@@ -121,6 +202,9 @@ const updatePlan = async (req, res) => {
     }
 
     await plan.update(updateData);
+
+    // Invalidate cache so reads reflect updated plan
+    await invalidatePlanCache();
 
     res.status(200).json({ message: 'Plan updated successfully', plan });
   } catch (error) {
@@ -144,6 +228,9 @@ const deletePlan = async (req, res) => {
 
     // Soft delete: set is_active to false
     await plan.update({ is_active: false });
+
+    // Invalidate cache so reads reflect soft-deleted plan
+    await invalidatePlanCache();
 
     res.status(200).json({ message: 'Plan deleted successfully' });
   } catch (error) {
