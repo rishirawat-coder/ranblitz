@@ -1,5 +1,7 @@
 const express = require('express');
 const authMiddleware = require('../../../middlewares/authMiddleware');
+const { requirePermission } = require('../../../middlewares/rbacMiddleware');
+const { PERMISSIONS } = require('../../../constants/permissions');
 const {
   validateCreatePost,
   validateUpdatePost,
@@ -34,21 +36,52 @@ const router = express.Router();
 router.use(authMiddleware);
 router.use(tenantContextMiddleware);
 
-router.post('/', validateCreatePost, createPostHandler);
-router.get('/', validateListPosts, listPostsHandler);
-router.get('/:id', validatePostIdParam, getPostHandler);
-router.put('/:id', validatePostIdParam, validateUpdatePost, updatePostHandler);
-router.delete('/:id', validatePostIdParam, deletePostHandler);
+// Core post CRUD
+router.post(
+  '/',
+  requirePermission(PERMISSIONS.posts.create.code),
+  validateCreatePost,
+  createPostHandler
+);
+router.get(
+  '/',
+  requirePermission(PERMISSIONS.posts.read.code),
+  validateListPosts,
+  listPostsHandler
+);
+router.get(
+  '/:id',
+  requirePermission(PERMISSIONS.posts.read.code),
+  validatePostIdParam,
+  getPostHandler
+);
+router.put(
+  '/:id',
+  requirePermission(PERMISSIONS.posts.update.code),
+  validatePostIdParam,
+  validateUpdatePost,
+  updatePostHandler
+);
+router.delete(
+  '/:id',
+  requirePermission(PERMISSIONS.posts.delete.code),
+  validatePostIdParam,
+  deletePostHandler
+);
 
+// Workflow actions (approve / schedule / publish now / etc.)
 router.post(
   '/:id/action',
+  requirePermission(PERMISSIONS.posts.statusUpdate.code),
   validatePostIdParam,
   validatePostAction,
   handleAction
 );
 
+// Attachments
 router.post(
   '/:id/attachments',
+  requirePermission(PERMISSIONS.files.upload.code),
   validatePostIdParam,
   validateAttachmentBody,
   uploadAttachmentHandler
@@ -56,20 +89,40 @@ router.post(
 
 router.delete(
   '/:id/attachments/:attachmentId',
+  requirePermission(PERMISSIONS.files.delete.code),
   validateAttachmentParams,
   deleteAttachmentHandler
 );
 
+// Comments
 router.post(
   '/:id/comments',
+  requirePermission(PERMISSIONS.posts.update.code),
   validatePostIdParam,
   validateCommentPayload,
   createCommentHandler
 );
 
-router.get('/:id/comments', validatePostIdParam, getCommentsHandler);
-router.delete('/comments/:commentId', validateCommentIdParam, deleteCommentHandler);
-router.get('/:id/logs', validatePostIdParam, getLogsHandler);
+router.get(
+  '/:id/comments',
+  requirePermission(PERMISSIONS.posts.read.code),
+  validatePostIdParam,
+  getCommentsHandler
+);
+router.delete(
+  '/comments/:commentId',
+  requirePermission(PERMISSIONS.posts.update.code),
+  validateCommentIdParam,
+  deleteCommentHandler
+);
+
+// Logs
+router.get(
+  '/:id/logs',
+  requirePermission(PERMISSIONS.posts.read.code),
+  validatePostIdParam,
+  getLogsHandler
+);
 
 module.exports = router;
 

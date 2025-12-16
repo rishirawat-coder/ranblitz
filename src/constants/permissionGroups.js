@@ -54,6 +54,11 @@ const PERMISSION_GROUPS = {
     name: 'File Management',
     description: 'Upload and manage workspace files.'
   },
+  POSTS: {
+    code: 'posts',
+    name: 'Posts',
+    description: 'Plan, edit, and manage content posts and their workflow.'
+  },
   REPORTS: {
     code: 'reports',
     name: 'Reports',

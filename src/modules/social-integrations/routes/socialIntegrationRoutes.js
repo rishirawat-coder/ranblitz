@@ -51,7 +51,7 @@ const protectedMiddlewares = [
 router.post(
   '/profiles',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.profiles.code),
+  requirePermission(PERMISSIONS.social.profiles.code),
   checkSubscriptionLimit('social_accounts'),
   validateCreateProfile,
   handleValidationErrors,
@@ -61,28 +61,28 @@ router.post(
 router.get(
   '/profiles',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.profiles.code),
+  requirePermission(PERMISSIONS.social.profiles.code),
   getLateProfiles
 );
 
 router.get(
   '/profiles/:id',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.profiles.code),
+  requirePermission(PERMISSIONS.social.profiles.code),
   getLateProfileById
 );
 
 router.delete(
   '/profiles/:id',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.profiles.code),
+  requirePermission(PERMISSIONS.social.profiles.code),
   deleteLateProfile
 );
 
 router.get(
   '/profiles/:profileId/accounts',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.channels.code),
+  requirePermission(PERMISSIONS.social.channels.code),
   getProfileAccounts
 );
 
@@ -91,7 +91,7 @@ router.get(
 router.get(
   '/connect/:platform',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.channels.code),
+  requirePermission(PERMISSIONS.social.channels.code),
   checkSubscriptionLimit('social_accounts'),
   validateInitiateConnection,
   handleValidationErrors,
@@ -108,7 +108,7 @@ router.get('/connect/:platform/callback', handleChannelConnectionCallback);
 router.post(
   '/connect/:platform',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.channels.code),
+  requirePermission(PERMISSIONS.social.channels.code),
   checkSubscriptionLimit('social_accounts'),
   validateCompleteConnection,
   handleValidationErrors,
@@ -119,7 +119,7 @@ router.post(
 router.post(
   '/connect/bluesky/credentials',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.channels.code),
+  requirePermission(PERMISSIONS.social.channels.code),
   checkSubscriptionLimit('social_accounts'),
   validateBlueskyCredentials,
   handleValidationErrors,
@@ -130,7 +130,7 @@ router.post(
 router.post(
   '/connect/linkedin/select-organization',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.channels.code),
+  requirePermission(PERMISSIONS.social.channels.code),
   checkSubscriptionLimit('social_accounts'),
   validateLinkedInOrgSelection,
   handleValidationErrors,
@@ -141,14 +141,14 @@ router.post(
 router.get(
   '/accounts',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.channels.code),
+  requirePermission(PERMISSIONS.social.channels.code),
   getLateAccounts
 );
 
 router.get(
   '/accounts/:accountId',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.channels.code),
+  requirePermission(PERMISSIONS.social.channels.code),
   getLateAccountById
 );
 
@@ -156,7 +156,7 @@ router.get(
 router.put(
   '/accounts/:accountId',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.channels.code),
+  requirePermission(PERMISSIONS.social.channels.code),
   validateUpdateAccount,
   handleValidationErrors,
   updateAccountMetadata
@@ -166,7 +166,7 @@ router.put(
 router.delete(
   '/accounts/:accountId',
   ...protectedMiddlewares,
-  //    requirePermission(PERMISSIONS.social.channels.code),
+  requirePermission(PERMISSIONS.social.channels.code),
   disconnectAccountHandler
 );
 
@@ -174,7 +174,7 @@ router.delete(
 router.post(
   '/profiles/:profileId/clone-connection',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.channels.code),
+  requirePermission(PERMISSIONS.social.channels.code),
   checkSubscriptionLimit('social_accounts'),
   validateCloneConnection,
   handleValidationErrors,
@@ -185,7 +185,7 @@ router.post(
 router.post(
   '/posts',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.posts.code),
+  requirePermission(PERMISSIONS.social.posts.code),
   checkSubscriptionLimit('posts'),
   validatePublishPost,
   handleValidationErrors,
@@ -195,14 +195,14 @@ router.post(
 router.get(
   '/posts',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.posts.code),
+  requirePermission(PERMISSIONS.social.posts.code),
   getLatePosts
 );
 
 router.get(
   '/posts/:postId',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.posts.code),
+  requirePermission(PERMISSIONS.social.posts.code),
   validatePostStatusParams,
   handleValidationErrors,
   getLatePostStatus
@@ -211,7 +211,7 @@ router.get(
 router.put(
   '/posts/:postId/reschedule',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.posts.code),
+  requirePermission(PERMISSIONS.social.posts.code),
   validateReschedulePost,
   handleValidationErrors,
   rescheduleLatePost
@@ -220,7 +220,7 @@ router.put(
 router.get(
   '/analytics',
   ...protectedMiddlewares,
-  // requirePermission(PERMISSIONS.social.analytics.code),
+  requirePermission(PERMISSIONS.social.analytics.code),
   validateAnalyticsQuery,
   handleValidationErrors,
   getLateAnalytics

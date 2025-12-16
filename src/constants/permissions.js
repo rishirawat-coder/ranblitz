@@ -257,6 +257,38 @@ const PERMISSIONS = {
       description: 'Allows deleting uploaded files.'
     }
   },
+  posts: {
+    create: {
+      code: 'posts:create',
+      groupCode: PERMISSION_GROUPS.POSTS.code,
+      name: 'Create Posts',
+      description: 'Allows creating new content posts.'
+    },
+    read: {
+      code: 'posts:read',
+      groupCode: PERMISSION_GROUPS.POSTS.code,
+      name: 'Read Posts',
+      description: 'Allows viewing posts and their details.'
+    },
+    update: {
+      code: 'posts:update',
+      groupCode: PERMISSION_GROUPS.POSTS.code,
+      name: 'Update Posts',
+      description: 'Allows editing existing posts.'
+    },
+    delete: {
+      code: 'posts:delete',
+      groupCode: PERMISSION_GROUPS.POSTS.code,
+      name: 'Delete Posts',
+      description: 'Allows deleting posts.'
+    },
+    statusUpdate: {
+      code: 'posts:status_update',
+      groupCode: PERMISSION_GROUPS.POSTS.code,
+      name: 'Update Post Status / Workflow',
+      description: 'Allows changing post workflow status (approve, schedule, publish now, etc.).'
+    }
+  },
   reports: {
     read: {
       code: 'reports:read',
@@ -370,7 +402,13 @@ const ROLE_PERMISSIONS = {
     // Reports
     PERMISSIONS.reports.read.code,
     PERMISSIONS.reports.export.code,
-    // Files (for content/posts editing)
+    // Posts (content lifecycle)
+    PERMISSIONS.posts.create.code,
+    PERMISSIONS.posts.read.code,
+    PERMISSIONS.posts.update.code,
+    PERMISSIONS.posts.delete.code,
+    PERMISSIONS.posts.statusUpdate.code,
+    // Files (assets for posts)
     PERMISSIONS.files.upload.code,
     PERMISSIONS.files.delete.code,
     // Social integrations
@@ -397,17 +435,19 @@ const ROLE_PERMISSIONS = {
     PERMISSIONS.roles.read.code,
     PERMISSIONS.roles.list.code,
     PERMISSIONS.permissions.list.code,
-    PERMISSIONS.invitations.create.code,
     PERMISSIONS.invitations.read.code,
-    PERMISSIONS.invitations.update.code,
-    PERMISSIONS.invitations.resend.code,
     PERMISSIONS.reports.read.code,
+    // Posts (creators can create/edit/delete but not change workflow status)
+    PERMISSIONS.posts.create.code,
+    PERMISSIONS.posts.read.code,
+    PERMISSIONS.posts.update.code,
+    PERMISSIONS.posts.delete.code,
+    // Files (assets for posts)
     PERMISSIONS.files.upload.code,
     PERMISSIONS.files.delete.code,
-    // Social integrations
+    // Social integrations (creators can manage profiles/channels but not schedule/publish posts)
     PERMISSIONS.social.profiles.code,
     PERMISSIONS.social.channels.code,
-    PERMISSIONS.social.posts.code,
     PERMISSIONS.social.analytics.code,
     PERMISSIONS.settings.read.code,
     PERMISSIONS.me.read.code,
@@ -424,6 +464,12 @@ const ROLE_PERMISSIONS = {
     PERMISSIONS.reports.read.code,
     PERMISSIONS.reports.export.code,
     PERMISSIONS.auditLogs.read.code,
+    // Posts (approvers can read and change workflow status, but not create/delete)
+    PERMISSIONS.posts.read.code,
+    PERMISSIONS.posts.statusUpdate.code,
+    // Social integrations (approve/schedule/publish and review performance)
+    PERMISSIONS.social.posts.code,
+    PERMISSIONS.social.analytics.code,
     PERMISSIONS.settings.read.code,
     PERMISSIONS.me.read.code,
     PERMISSIONS.me.update.code
