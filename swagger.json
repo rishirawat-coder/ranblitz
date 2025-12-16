@@ -3928,8 +3928,8 @@
       },
       "post": {
         "tags": ["Social Integrations"],
-        "summary": "Schedule a post via Late",
-        "description": "Schedules an existing post (created via /posts endpoint) through Late API to publish on connected social platforms. The post must be created first in your system using the /posts endpoint, then you can schedule it here by providing the postId. Media items are automatically extracted from the post's attachments in the database if not provided in the request.",
+        "summary": "Schedule or publish a post via Late",
+        "description": "Schedules an existing post (created via /posts endpoint) through Late API to publish on connected social platforms, or publishes it immediately. The post must be created first in your system using the /posts endpoint, then you can schedule or publish it here by providing the postId. Media items are automatically extracted from the post's attachments in the database if not provided in the request.",
         "security": [{"BearerAuth": []}],
         "parameters": [
           {
@@ -3948,8 +3948,13 @@
                 "scheduledFor": {
                   "type": "string",
                   "format": "date-time",
-                  "description": "Scheduled publish time (ISO8601). If not provided, uses the post's scheduled_time from the database.",
+                  "description": "Scheduled publish time (ISO8601, must be in the future). If not provided, uses the post's scheduled_time from the database. Cannot be used together with publishNow: true.",
                   "example": "2025-11-28T18:22:00Z"
+                },
+                "publishNow": {
+                  "type": "boolean",
+                  "description": "Set to true to publish the post immediately via Late. Cannot be used together with scheduledFor.",
+                  "example": true
                 },
                 "accountIds": {
                   "type": "object",
@@ -3987,18 +3992,29 @@
                     }
                   ]
                 }
+              },
+              "example": {
+                "postId": 5,
+                "publishNow": true,
+                "accountIds": {
+                  "instagram": "6929da4bf43160a0bc99970a"
+                }
               }
             }
           }
         ],
         "responses": {
           "201": {
-            "description": "Post scheduled successfully and saved to database",
+            "description": "Post scheduled or published immediately via Late and saved to database",
             "schema": {
               "type": "object",
               "properties": {
                 "success": {"type": "boolean", "example": true},
-                "message": {"type": "string", "example": "Post scheduled successfully via Late and saved to database"},
+                "message": {
+                  "type": "string",
+                  "description": "Human readable message describing the result",
+                  "example": "Post scheduled successfully via Late and saved to database"
+                },
                 "data": {
                   "type": "object",
                   "properties": {
@@ -4019,8 +4035,12 @@
                           "description": "Array of platforms with accountIds",
                           "items": {"type": "object"}
                         },
-                        "scheduled_for": {"type": "string", "format": "date-time", "description": "Scheduled publish time"},
-                        "status": {"type": "string", "description": "Post status", "example": "scheduled"},
+                        "scheduled_for": {"type": "string", "format": "date-time", "description": "Scheduled publish time (null for immediate publish)"},
+                        "status": {
+                          "type": "string",
+                          "description": "Post status (e.g. scheduled, published, pending, failed)",
+                          "example": "scheduled"
+                        },
                         "media_items": {
                           "type": "array",
                           "description": "Media items attached to the post",

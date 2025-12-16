@@ -1030,11 +1030,12 @@ const publishLatePost = async (req, res) => {
       });
     }
 
-    // Only approved posts can be scheduled to Late
-    if (post.status !== POST_STATUSES.APPROVED) {
+    // Restrict scheduling/publishing when post is in draft or review
+    // Draft/review posts should not be scheduled or published to Late yet
+    if (post.status === POST_STATUSES.DRAFT || post.status === POST_STATUSES.REVIEW) {
       return res.status(400).json({
         success: false,
-        message: 'Post must be approved before it can be scheduled on Late.'
+        message: 'Post in draft or review status cannot be scheduled or published on Late. Please move it to an appropriate status first.'
       });
     }
 
@@ -1127,35 +1128,59 @@ const publishLatePost = async (req, res) => {
       console.log('[Late Post Save] No media items provided in request and no attachments found in database for post:', postId);
     }
 
+    // Check for publishNow flag for immediate publishing
+    const publishNow = req.body.publishNow === true;
+
     // Determine scheduledFor - prioritize request body, then post.scheduled_time
+    // But skip if publishNow is true (immediate publishing)
     let scheduledFor = null;
     let scheduledDate = null;
-    if (req.body.scheduledFor) {
-      console.log('[Late Post Save] Using scheduledFor from request body:', req.body.scheduledFor);
-      scheduledDate = new Date(req.body.scheduledFor);
-      if (isNaN(scheduledDate.getTime())) {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid scheduledFor date format. Must be a valid ISO8601 date.'
-        });
+    
+    // Validate that publishNow and scheduledFor are not both provided (mutually exclusive)
+    if (publishNow && req.body.scheduledFor) {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot use both publishNow: true and scheduledFor. Use publishNow: true for immediate publishing, or scheduledFor for future scheduling.'
+      });
+    }
+
+    if (!publishNow) {
+      // Only set scheduledFor if not publishing immediately
+      if (req.body.scheduledFor) {
+        console.log('[Late Post Save] Using scheduledFor from request body:', req.body.scheduledFor);
+        scheduledDate = new Date(req.body.scheduledFor);
+        if (isNaN(scheduledDate.getTime())) {
+          return res.status(400).json({
+            success: false,
+            message: 'Invalid scheduledFor date format. Must be a valid ISO8601 date.'
+          });
+        }
+        scheduledFor = scheduledDate.toISOString();
+        console.log('[Late Post Save] Scheduled for:', scheduledFor);
+      } else if (post.scheduled_time) {
+        scheduledDate = new Date(post.scheduled_time);
+        scheduledFor = scheduledDate.toISOString();
       }
-      scheduledFor = scheduledDate.toISOString();
-      console.log('[Late Post Save] Scheduled for:', scheduledFor);
-    } else if (post.scheduled_time) {
-      scheduledDate = new Date(post.scheduled_time);
-      scheduledFor = scheduledDate.toISOString();
+    } else {
+      console.log('[Late Post Save] Immediate publishing requested (publishNow: true)');
     }
 
     // Build payload according to Late API documentation: https://docs.getlate.dev/core/posts
     const latePayload = {
       content: post.description || '',
       platforms: platforms,
-      isDraft: false, // Explicitly set to false when scheduling (per Late API docs)
+      isDraft: false, // Explicitly set to false when scheduling or publishing (per Late API docs)
       timezone: 'UTC' // Explicitly set timezone (defaults to UTC but being explicit)
     };
 
-    // Only add scheduledFor if it's provided and in the future
-    if (scheduledFor) {
+    // Handle scheduling vs immediate publishing
+    if (publishNow) {
+      // Immediate publishing: don't set scheduledFor, set isDraft to false, status to 'published' or omit status
+      console.log('[Late Post Save] Publishing immediately - not setting scheduledFor');
+      latePayload.isDraft = false;
+      // Don't set status - let Late API handle immediate publishing
+      // Or set to 'published' if Late API requires it
+    } else if (scheduledFor) {
       // Validate that scheduledFor is in the future
       if (scheduledDate <= new Date()) {
         return res.status(400).json({
@@ -1168,9 +1193,8 @@ const publishLatePost = async (req, res) => {
       // This prevents the Late API from defaulting to 'draft'
       latePayload.status = 'scheduled';
     } else {
-      // If no scheduledFor, check if we should publish immediately
-      // For now, we'll default to draft if no scheduledFor is provided
-      // (This can be changed based on business logic)
+      // If no scheduledFor and no publishNow, default to draft
+      console.log('[Late Post Save] No scheduledFor and publishNow not set - defaulting to draft');
       latePayload.isDraft = true;
       latePayload.status = 'draft';
     }
@@ -1292,9 +1316,24 @@ const publishLatePost = async (req, res) => {
         late_post_id: latePostId,
         late_profile_id: lateProfileId,
         tenant_id: tenantId,
+        publishNow: publishNow,
         scheduledFor: scheduledFor,
         platforms_count: platforms.length
       });
+
+      // Determine status based on publishNow vs scheduled
+      let latePostStatus = 'pending';
+      if (lateApiSuccess) {
+        if (publishNow) {
+          // For immediate publishing, check if Late API returned published status
+          latePostStatus = (payload?.status === 'published' || payload?.post?.status === 'published') 
+            ? 'published' 
+            : 'pending'; // Will be updated when Late API confirms publication
+        } else {
+          // For scheduled posts
+          latePostStatus = 'scheduled';
+        }
+      }
 
       // Prepare the data to save
       // Use the latePostId we got (either from Late API or generated temporary one)
@@ -1306,7 +1345,7 @@ const publishLatePost = async (req, res) => {
         content: post.description || '',
         platforms: latePayload.platforms || [],
         scheduled_for: scheduledFor ? new Date(scheduledFor) : null,
-        status: lateApiSuccess ? 'scheduled' : 'pending', // Set status based on Late API success
+        status: latePostStatus,
         media_items: mediaItems.length > 0 ? mediaItems : null,
         metadata: payload || {},
         created_by: userId || post.created_by || null
@@ -1323,20 +1362,20 @@ const publishLatePost = async (req, res) => {
       });
 
       if (latePost) {
-        // Update existing record with all scheduled details
-        console.log('[Late Post Save] Found existing record (ID: ' + latePost.id + '), updating with scheduled details...');
+        // Update existing record with all details
+        console.log('[Late Post Save] Found existing record (ID: ' + latePost.id + '), updating with details...');
         await latePost.update({
           late_post_id: latePostId,
           late_profile_id: lateProfileId,
           content: post.description || latePost.content,
           platforms: latePayload.platforms || latePost.platforms || [],
-          scheduled_for: scheduledFor ? new Date(scheduledFor) : latePost.scheduled_for,
-          status: 'scheduled', // Always set status to scheduled when updating
+          scheduled_for: scheduledFor ? new Date(scheduledFor) : (publishNow ? null : latePost.scheduled_for),
+          status: latePostStatus, // Set status based on publishNow vs scheduled
           media_items: mediaItems.length > 0 ? mediaItems : latePost.media_items,
           metadata: payload || latePost.metadata || {}
         });
         created = false;
-        console.log('[Late Post Save] ✓ Updated existing LatePost record with scheduled details');
+        console.log('[Late Post Save] ✓ Updated existing LatePost record with details');
       } else {
         // Create new record
         console.log('[Late Post Save] No existing record found, creating new one...');
@@ -1355,10 +1394,10 @@ const publishLatePost = async (req, res) => {
             defaults: latePostData
           });
           if (!created) {
-            // Update with all scheduled details including status
+            // Update with all details including status
             await latePost.update({
               ...latePostData,
-              status: 'scheduled' // Ensure status is set
+              status: latePostStatus // Ensure status is set correctly
             });
           }
           console.log('[Late Post Save] ✓ Used findOrCreate fallback, created:', created);
@@ -1411,27 +1450,38 @@ const publishLatePost = async (req, res) => {
       }
       console.log('[Late Post Save] ✓ Final database check passed - record is persisted');
 
-      // Update Post status to scheduled if Late API call was successful
-      // When scheduling via Late API, we update status to 'scheduled' regardless of current status
-      // (except if already 'published' - don't change published posts)
+      // Update Post status based on publishNow vs scheduled
+      // When publishing via Late API, we update status accordingly
       if (lateApiSuccess) {
         const currentStatus = post.status;
-        // Update to scheduled if not already scheduled or published
-        if (currentStatus !== 'scheduled' && currentStatus !== 'published') {
-          await post.update({ status: 'scheduled' });
-          console.log('[Late Post Save] Updated Post status from', currentStatus, 'to scheduled');
-        } else if (currentStatus === 'scheduled') {
-          console.log('[Late Post Save] Post status is already scheduled - no update needed');
-        } else if (currentStatus === 'published') {
-          console.log('[Late Post Save] Post is already published - not updating status');
+        if (publishNow) {
+          // For immediate publishing, update to published if not already published
+          if (currentStatus !== 'published') {
+            await post.update({ status: 'published', scheduled_time: null });
+            console.log('[Late Post Save] Updated Post status from', currentStatus, 'to published (immediate)');
+          } else {
+            console.log('[Late Post Save] Post is already published - no update needed');
+          }
+        } else {
+          // For scheduled posts, update to scheduled if not already scheduled or published
+          if (currentStatus !== 'scheduled' && currentStatus !== 'published') {
+            await post.update({ status: 'scheduled' });
+            console.log('[Late Post Save] Updated Post status from', currentStatus, 'to scheduled');
+          } else if (currentStatus === 'scheduled') {
+            console.log('[Late Post Save] Post status is already scheduled - no update needed');
+          } else if (currentStatus === 'published') {
+            console.log('[Late Post Save] Post is already published - not updating status');
+          }
         }
       }
 
       console.log('[Late Post Save] ===== Database save completed successfully =====');
       
-      // Determine response message based on Late API success
+      // Determine response message based on Late API success and publishNow
       const responseMessage = lateApiSuccess 
-        ? 'Post scheduled successfully via Late and saved to database'
+        ? (publishNow 
+          ? 'Post published immediately via Late and saved to database'
+          : 'Post scheduled successfully via Late and saved to database')
         : 'Post details saved to database (Late API call failed or timed out, will retry later)';
       
       return res.status(lateApiSuccess ? 201 : 202).json({
@@ -1490,7 +1540,7 @@ const publishLatePost = async (req, res) => {
           late_profile_id: lateProfileId,
           content: post.description || 'No content',
           platforms: [],
-          status: 'scheduled',
+          status: publishNow ? 'published' : 'scheduled',
           scheduled_for: scheduledFor ? new Date(scheduledFor) : null
         };
         
@@ -1914,14 +1964,12 @@ const rescheduleLatePost = async (req, res) => {
       });
     }
     
-    // Only approved (or already scheduled) posts can be (re)scheduled on Late
+    // Restrict (re)scheduling when post is in draft or review
     const effectiveStatus = post?.status || latePost.status;
-    if (effectiveStatus &&
-        effectiveStatus !== POST_STATUSES.APPROVED &&
-        effectiveStatus !== POST_STATUSES.SCHEDULED) {
+    if (effectiveStatus === POST_STATUSES.DRAFT || effectiveStatus === POST_STATUSES.REVIEW) {
       return res.status(400).json({
         success: false,
-        message: 'Post must be approved before it can be scheduled or rescheduled on Late.'
+        message: 'Post in draft or review status cannot be scheduled or rescheduled on Late. Please move it to an appropriate status first.'
       });
     }
     
