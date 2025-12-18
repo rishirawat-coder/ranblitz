@@ -41,11 +41,16 @@ const {
   validateAnalyticsQuery
 } = require('../validations/socialIntegrationValidation');
 const { handleValidationErrors } = require('../../../validations/validationMiddleware');
+const { handleLateWebhook } = require('../webhooks/lateWebhook');
 
 const protectedMiddlewares = [
   authMiddleware,
   tenantScopeMiddleware
 ];
+
+// Webhook endpoint (no auth required - verified by signature if implemented)
+// Late API will POST to this endpoint when post status changes
+router.post('/webhooks/late', handleLateWebhook);
 
 // Profile routes
 router.post(
