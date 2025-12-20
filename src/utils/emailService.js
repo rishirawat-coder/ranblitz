@@ -12,6 +12,28 @@ const transporter = nodemailer.createTransport({
 });
 
 /**
+ * Get the frontend URL for email links
+ * Prioritizes FRONTEND_URL and avoids S3/storage URLs in development
+ */
+const getFrontendUrl = () => {
+  // In development, prioritize FRONTEND_URL and avoid production URLs
+  if (process.env.NODE_ENV === 'development' || !process.env.NODE_ENV) {
+    const frontendUrl = process.env.FRONTEND_URL;
+    
+    // If FRONTEND_URL is explicitly set, use it
+    if (frontendUrl && !frontendUrl.includes('s3.amazonaws.com') && !frontendUrl.includes('amazonaws')) {
+      return frontendUrl;
+    }
+    
+    // Default to localhost:8080 in development
+    return 'http://localhost:8080';
+  }
+  
+  // In production, use FRONTEND_URL or APP_URL
+  return process.env.FRONTEND_URL || process.env.APP_URL || 'http://localhost:8080';
+};
+
+/**
  * Send invitation email to a new team member
  * @param {string} email - Recipient email
  * @param {Object} data - Invitation data
@@ -104,28 +126,38 @@ const sendOTPEmail = async (email, otp, userName) => {
  */
 const sendPasswordResetEmail = async (email, resetToken, userName) => {
   try {
-    const resetLink = `${process.env.APP_URL || process.env.FRONTEND_URL}/reset-password?token=${resetToken}`;
+    // Use helper function to get correct frontend URL
+    const frontendUrl = getFrontendUrl();
+    const resetLink = `${frontendUrl}/forgot-password?token=${resetToken}`;
     
     const mailOptions = {
       from: `"${process.env.EMAIL_FROM_NAME}" <${process.env.EMAIL_FROM_ADDRESS}>`,
       to: email,
       subject: 'Password Reset Request',
       html: `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <h2>Password Reset Request</h2>
-          <p>Hello ${userName},</p>
-          <p>We received a request to reset your password. Click the button below to reset it:</p>
-          <div style="text-align: center; margin: 30px 0;">
-            <a href="${resetLink}" style="background-color: #4CAF50; color: white; padding: 12px 20px; text-decoration: none; border-radius: 4px; font-weight: bold;">
-              Reset Password
-            </a>
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
+          <div style="background-color: white; padding: 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+            <h2 style="color: #333; margin-top: 0;">Password Reset Request</h2>
+            <p style="color: #555; font-size: 16px; line-height: 1.6;">Hello ${userName},</p>
+            <p style="color: #555; font-size: 16px; line-height: 1.6;">We received a request to reset your password. Click the button below to create a new password:</p>
+            <div style="text-align: center; margin: 30px 0;">
+              <a href="${resetLink}" style="background-color: #4CAF50; color: white; padding: 14px 28px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px; display: inline-block;">
+                Reset Password
+              </a>
+            </div>
+            <p style="color: #777; font-size: 14px; line-height: 1.6;">Or copy and paste this link into your browser:</p>
+            <p style="color: #4CAF50; font-size: 14px; word-break: break-all; background-color: #f5f5f5; padding: 10px; border-radius: 4px; margin: 10px 0;">
+              ${resetLink}
+            </p>
+            <div style="background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 30px 0; border-radius: 4px;">
+              <p style="color: #856404; font-size: 14px; margin: 0;">
+                <strong>⏰ Important:</strong> This link will expire in <strong>1 hour</strong>. Please reset your password as soon as possible.
+              </p>
+            </div>
+            <p style="color: #555; font-size: 14px; line-height: 1.6;">If you didn't request a password reset, please ignore this email and your password will remain unchanged.</p>
+            <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;" />
+            <p style="color: #777; font-size: 12px; line-height: 1.6; margin: 0;">For security reasons, this link can only be used once.</p>
           </div>
-          <p>Or copy and paste this link into your browser:</p>
-          <p>${resetLink}</p>
-          <p>This link will expire in <strong>1 hour</strong>.</p>
-          <p>If you didn't request a password reset, please ignore this email.</p>
-          <hr style="border: 1px solid #eee; margin: 30px 0;" />
-          <p style="color: #777; font-size: 12px;">For security reasons, this link can only be used once.</p>
         </div>
       `
     };
@@ -228,5 +260,6 @@ module.exports = {
   sendInvitationEmail,
   sendOTPEmail,
   sendPasswordResetEmail,
-  sendInvitationWithPasswordResetEmail
+  sendInvitationWithPasswordResetEmail,
+  getFrontendUrl
 };

@@ -3,7 +3,7 @@ const { v4: uuidv4 } = require('uuid');
 const { Op } = require('sequelize');
 const sequelize = require('../config/database');
 const { User, Role, Tenant, Invitation } = require('../models');
-const { sendInvitationWithPasswordResetEmail } = require('../utils/emailService');
+const { sendInvitationWithPasswordResetEmail, getFrontendUrl } = require('../utils/emailService');
 const { assignRoleToUser } = require('../utils/accessControl');
 
 const resolveRoleId = ({ roleId, role_id: roleIdSnake }) => {
@@ -121,7 +121,8 @@ const sendInvitation = async (req, res) => {
 
     const tenant = await Tenant.findByPk(tenantId);
 
-    const resetLink = `${process.env.FRONTEND_URL || process.env.APP_URL}/reset-password?token=${resetToken}`;
+    const frontendUrl = getFrontendUrl();
+    const resetLink = `${frontendUrl}/reset-password?token=${resetToken}`;
 
     await sendInvitationWithPasswordResetEmail(email, {
       inviterName: req.user.name,
@@ -256,7 +257,8 @@ const resendInvitation = async (req, res) => {
       { expiresIn: '1h' }
     );
 
-    const resetLink = `${process.env.FRONTEND_URL || process.env.APP_URL}/reset-password?token=${resetToken}`;
+    const frontendUrl = getFrontendUrl();
+    const resetLink = `${frontendUrl}/reset-password?token=${resetToken}`;
 
     await sendInvitationWithPasswordResetEmail(invitation.email, {
       inviterName: inviter?.name,

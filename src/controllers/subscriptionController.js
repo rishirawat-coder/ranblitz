@@ -293,9 +293,10 @@ const createSubscription = async (req, res) => {
         // Convert price to provider currency (PayPal uses USD)
         const priceConversion = await convertForProvider(plan.price, 'paypal', plan.currency || 'USD');
         
-        const appUrl = process.env.APP_URL || 'http://localhost:3000';
-        const returnUrl = `${appUrl}/payment/success?tenant_id=${effectiveTenantId}&plan_id=${plan_id}`;
-        const cancelUrl = `${appUrl}/payment/cancel?tenant_id=${effectiveTenantId}&plan_id=${plan_id}`;
+        // Use FRONTEND_URL for payment return URLs (frontend routes)
+        const frontendUrl = process.env.FRONTEND_URL || process.env.APP_URL || 'http://localhost:8080';
+        const returnUrl = `${frontendUrl}/payment/success?tenant_id=${effectiveTenantId}&plan_id=${plan_id}`;
+        const cancelUrl = `${frontendUrl}/payment/cancel?tenant_id=${effectiveTenantId}&plan_id=${plan_id}`;
         
         const description = `Subscription: ${plan.plan_name} (${plan.billing_cycle})`;
         const orderResult = await paypalService.createOrder(

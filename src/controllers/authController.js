@@ -501,30 +501,25 @@ const googleCallback = async (req, res) => {
       { where: { id: user.id } }
     );
 
-    // Redirect to frontend with tokens
-    return res.status(200).json({
-      success: true,
-      message: 'Google OAuth callback successful',
-      data: {
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          tenant_id: user.tenant_id,
-          twofa_enabled: user.twofa_enabled,
-          role: activeRole,
-          // permissions
-        },
-        accessToken: accessToken,
-        refreshToken: refreshToken
-      }
-    });
+    // Redirect to frontend with tokens in URL
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const userData = encodeURIComponent(JSON.stringify({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      tenant_id: user.tenant_id,
+      twofa_enabled: user.twofa_enabled,
+      role: activeRole,
+    }));
+    
+    const redirectUrl = `${frontendUrl}/auth/google/callback?token=${accessToken}&refreshToken=${refreshToken}&user=${userData}`;
+    
+    return res.redirect(redirectUrl);
   } catch (error) {
     console.error('Google OAuth error:', error);
-    return res.status(500).json({
-      success: false,
-      error: 'Internal server error'
-    });
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const redirectUrl = `${frontendUrl}/auth/google/callback?error=${encodeURIComponent('Authentication failed. Please try again.')}`;
+    return res.redirect(redirectUrl);
   }
 };
 
