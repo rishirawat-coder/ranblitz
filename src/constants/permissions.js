@@ -289,6 +289,33 @@ const PERMISSIONS = {
       description: 'Allows changing post workflow status (approve, schedule, publish now, etc.).'
     }
   },
+  // Comment permissions (scoped under Posts group)
+  comments: {
+    create: {
+      code: 'comments:create',
+      groupCode: PERMISSION_GROUPS.POSTS.code,
+      name: 'Create Comments',
+      description: 'Allows adding comments on posts.'
+    },
+    read: {
+      code: 'comments:read',
+      groupCode: PERMISSION_GROUPS.POSTS.code,
+      name: 'Read Comments',
+      description: 'Allows viewing comments on posts.'
+    },
+    update: {
+      code: 'comments:update',
+      groupCode: PERMISSION_GROUPS.POSTS.code,
+      name: 'Update Comments',
+      description: 'Allows editing existing comments on posts.'
+    },
+    delete: {
+      code: 'comments:delete',
+      groupCode: PERMISSION_GROUPS.POSTS.code,
+      name: 'Delete Comments',
+      description: 'Allows deleting comments on posts.'
+    }
+  },
   reports: {
     read: {
       code: 'reports:read',
@@ -408,6 +435,11 @@ const ROLE_PERMISSIONS = {
     PERMISSIONS.posts.update.code,
     PERMISSIONS.posts.delete.code,
     PERMISSIONS.posts.statusUpdate.code,
+    // Comment permissions
+    PERMISSIONS.comments.create.code,
+    PERMISSIONS.comments.read.code,
+    PERMISSIONS.comments.update.code,
+    PERMISSIONS.comments.delete.code,
     // Files (assets for posts)
     PERMISSIONS.files.upload.code,
     PERMISSIONS.files.delete.code,
@@ -437,11 +469,17 @@ const ROLE_PERMISSIONS = {
     PERMISSIONS.permissions.list.code,
     PERMISSIONS.invitations.read.code,
     PERMISSIONS.reports.read.code,
+    PERMISSIONS.subscriptions.read.code,
     // Posts (creators can create/edit/delete but not change workflow status)
     PERMISSIONS.posts.create.code,
     PERMISSIONS.posts.read.code,
     PERMISSIONS.posts.update.code,
     PERMISSIONS.posts.delete.code,
+    // Comment permissions
+    PERMISSIONS.comments.create.code,
+    PERMISSIONS.comments.read.code,
+    PERMISSIONS.comments.update.code,
+    PERMISSIONS.comments.delete.code,
     // Files (assets for posts)
     PERMISSIONS.files.upload.code,
     PERMISSIONS.files.delete.code,
@@ -464,9 +502,15 @@ const ROLE_PERMISSIONS = {
     PERMISSIONS.reports.read.code,
     PERMISSIONS.reports.export.code,
     PERMISSIONS.auditLogs.read.code,
+    PERMISSIONS.subscriptions.read.code,
     // Posts (approvers can read and change workflow status, but not create/delete)
     PERMISSIONS.posts.read.code,
     PERMISSIONS.posts.statusUpdate.code,
+    // Comment permissions
+    PERMISSIONS.comments.create.code,
+    PERMISSIONS.comments.read.code,
+    PERMISSIONS.comments.update.code,
+    PERMISSIONS.comments.delete.code,
     // Social integrations (approve/schedule/publish and review performance)
     PERMISSIONS.social.posts.code,
     PERMISSIONS.social.analytics.code,

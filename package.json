@@ -55,6 +55,7 @@
     "rate-limit-redis": "^4.2.3",
     "redis": "^5.9.0",
     "sequelize": "^6.37.7",
+    "socket.io": "^4.7.5",
     "speakeasy": "^2.0.0",
     "stripe": "^19.2.0",
     "swagger-ui-express": "^5.0.1",

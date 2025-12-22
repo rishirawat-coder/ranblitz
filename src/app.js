@@ -2,6 +2,7 @@
 process.env.TZ = 'UTC';
 
 const express = require('express');
+const http = require('http');
 const cors = require('cors');
 const helmet = require('helmet');
 const dotenv = require('dotenv');
@@ -60,7 +61,10 @@ const allowedOrigins = [
   "http://localhost:5173",
   "http://localhost:8080",
   "http://127.0.0.1:3000",
-  "http://127.0.0.1:5173"
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:5500/",
+  "http://127.0.0.1:5500/test-posts.html",
+  "https://unpampered-marg-unmet.ngrok-free.dev"
 ];
 
 // Configure CORS with explicit options
@@ -201,8 +205,14 @@ const startServer = async () => {
     }
     
     const PORT = process.env.PORT || 3000;
-    app.listen(PORT, () => {
-      console.log(`Server running on port ${PORT} (HTTP only)`);
+    const server = http.createServer(app);
+
+    // Initialize common websocket module
+    const { initWebsocket } = require('./modules/notifications/websocket');
+    initWebsocket(server);
+
+    server.listen(PORT, () => {
+      console.log(`Server running on port ${PORT} with websocket`);
     });
   } catch (error) {
     console.error('Failed to start server:', error);
@@ -215,3 +225,7 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 module.exports = app;
+// Friendly route alias for content page
+app.get('/content', (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/content.html'));
+});

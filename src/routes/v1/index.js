@@ -21,6 +21,7 @@ const {
 const { mediaAssetsRouter } = require('../../modules/media/routes');
 const { recurringPaymentRouter } = require('../../modules/recurring-payments/routes');
 const { socialIntegrationRouter } = require('../../modules/social-integrations/routes');
+const notificationsRoutes = require('../../modules/notifications/routes/notifications.routes');
 const { getHealthInfo } = require('../../services/healthService');
 
 const router = express.Router();
@@ -46,6 +47,7 @@ router.use('/comments', commentsRouter);
 router.use('/media/assets', mediaAssetsRouter);
 router.use('/recurring-payments', recurringPaymentRouter);
 router.use('/social', socialIntegrationRouter);
+router.use('/notifications', notificationsRoutes);
 
 // Health check endpoint
 router.get('/health', async (req, res) => {

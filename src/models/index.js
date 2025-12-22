@@ -29,6 +29,7 @@ const LateProfile = require('../modules/social-integrations/models/LateProfile')
 const LateAccount = require('../modules/social-integrations/models/LateAccount');
 const LatePost = require('../modules/social-integrations/models/LatePost');
 const LateAnalytics = require('../modules/social-integrations/models/LateAnalytics');
+const Notification = require('../modules/notifications/models/Notification');
 
 // Define relationships
 User.belongsTo(Tenant, { foreignKey: 'tenant_id' });
@@ -191,6 +192,14 @@ Post.hasMany(LatePost, {
   as: 'latePosts'
 });
 
+// Notifications relationships
+Notification.belongsTo(Tenant, { foreignKey: 'tenant_id' });
+Tenant.hasMany(Notification, { foreignKey: 'tenant_id', as: 'notifications' });
+Notification.belongsTo(User, { foreignKey: 'user_id', as: 'recipient' });
+User.hasMany(Notification, { foreignKey: 'user_id', as: 'notifications' });
+Notification.belongsTo(Post, { foreignKey: 'post_id', as: 'post' });
+Post.hasMany(Notification, { foreignKey: 'post_id', sourceKey: 'post_id', as: 'notifications' });
+
 // Note: Sequelize is configured with timezone: '+00:00' in database.js
 // This ensures all dates are stored in UTC automatically
 // The dateUtils.js utility functions are available for manual date operations
@@ -224,4 +233,5 @@ module.exports = {
   LateAccount,
   LatePost,
   LateAnalytics
+  , Notification
 };

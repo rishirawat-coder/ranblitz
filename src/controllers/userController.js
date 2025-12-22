@@ -569,6 +569,50 @@ const inviteUser = async (req, res) => {
   }
 };
 
+/**
+ * Soft delete (deactivate) a user in the current tenant
+ */
+const deleteUser = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const tenantId = req.tenant_id;
+
+    // Prevent deleting yourself
+    if (String(id) === String(req.user.id)) {
+      return res.status(400).json({ message: 'You cannot remove your own account' });
+    }
+
+    const user = await User.findOne({
+      where: { id, tenant_id: tenantId },
+      attributes: ['id', 'tenant_id', 'is_active', 'name', 'email']
+    });
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (!user.is_active) {
+      return res.status(200).json({ message: 'User already inactive' });
+    }
+
+    await user.update({ is_active: false });
+
+    // Invalidate caches related to this user and tenant (non-blocking)
+    await Promise.allSettled([
+      invalidateUserCaches(user.id),
+      invalidateTenantUsersCache(user.tenant_id)
+    ]);
+
+    return res.status(200).json({
+      message: 'User removed (deactivated) successfully',
+      user: { id: user.id, email: user.email, name: user.name, is_active: false }
+    });
+  } catch (error) {
+    console.error('Delete user error:', error);
+    return res.status(500).json({ message: 'Internal server error' });
+  }
+};
+
 module.exports = {
   getProfile,
   updateProfile,
@@ -576,6 +620,7 @@ module.exports = {
   getAllUsers,
   getUserById,
   updateUserRole,
-  inviteUser
+  inviteUser,
+  deleteUser
 };
 

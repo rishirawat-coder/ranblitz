@@ -1,18 +1,18 @@
 const createHttpError = require('http-errors');
 
-function ensureAuthenticated(req, next) {
+function ensureAuthenticated(req, res) {
   if (!req.user) {
-    return next(createHttpError(401, 'Unauthorized'));
+    res.status(401).json({ success: false, message: 'Unauthorized' });
+    return false;
   }
-  return null;
+  return true;
 }
 
 function requireRoles(roles) {
   const allowed = Array.isArray(roles) ? roles : [roles];
 
   return (req, res, next) => {
-    const authError = ensureAuthenticated(req, next);
-    if (authError) return authError;
+    if (!ensureAuthenticated(req, res)) return;
 
     const roleName = req.user.role ? req.user.role.name : null;
     if (!roleName || !allowed.includes(roleName)) {
@@ -25,8 +25,7 @@ function requireRoles(roles) {
 
 function requirePermission(permission) {
   return async (req, res, next) => {
-    const authError = ensureAuthenticated(req, next);
-    if (authError) return authError;
+    if (!ensureAuthenticated(req, res)) return;
 
     // Check if user has revoked this permission
     // This ensures revoked permissions override role and direct permissions
@@ -59,8 +58,7 @@ function requireAnyPermission(permissionList) {
   const required = Array.isArray(permissionList) ? permissionList : [permissionList];
 
   return async (req, res, next) => {
-    const authError = ensureAuthenticated(req, next);
-    if (authError) return authError;
+    if (!ensureAuthenticated(req, res)) return;
 
     // Check if all required permissions are revoked
     if (req.userPermissionInfo && req.userPermissionInfo.revokedPermissions) {
@@ -92,8 +90,7 @@ function requireAllPermissions(permissionList) {
   const required = Array.isArray(permissionList) ? permissionList : [permissionList];
 
   return async (req, res, next) => {
-    const authError = ensureAuthenticated(req, next);
-    if (authError) return authError;
+    if (!ensureAuthenticated(req, res)) return;
 
     // Check if any required permission is revoked
     if (req.userPermissionInfo && req.userPermissionInfo.revokedPermissions) {

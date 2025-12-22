@@ -2,6 +2,7 @@ const passport = require('passport');
 const GoogleStrategy = require('passport-google-oauth20').Strategy;
 const { User, Tenant, Role } = require('../models');
 const { assignDefaultFreePlan } = require('../utils/subscriptionUtils');
+const { ensureTenantLateProfile } = require('../modules/social-integrations/utils/autoProfile');
 const dotenv = require('dotenv');
 
 dotenv.config();
@@ -42,6 +43,11 @@ const setupPassport = () => {
               google_id: profile.id,
               access_token: accessToken,
               refresh_token: refreshToken
+            });
+            // Ensure Late profile exists for this tenant (non-blocking)
+            await ensureTenantLateProfile(user.tenant_id, {
+              name: (await Tenant.findByPk(user.tenant_id))?.name || `${profile.displayName}'s Workspace`,
+              timezone: process.env.DEFAULT_TIMEZONE || 'UTC'
             });
             return done(null, user);
           }
@@ -84,6 +90,12 @@ const setupPassport = () => {
 
           // Assign default free plan to the tenant
           await assignDefaultFreePlan(tenant.id);
+
+          // Auto-create Late profile for this tenant (non-blocking)
+          await ensureTenantLateProfile(tenant.id, {
+            name: tenant.name,
+            timezone: process.env.DEFAULT_TIMEZONE || 'UTC'
+          });
 
           return done(null, user);
         } catch (error) {

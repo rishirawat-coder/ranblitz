@@ -59,6 +59,9 @@ const connectDB = async () => {
           models.PostChangeLog, // depends on Post and User
           models.ScheduledPost, // depends on Post
 
+          // Notifications module (depends on Tenant, User, and optionally Post)
+          models.Notification,
+
           // Media assets
           models.MediaAsset, // depends on Tenant and User
 

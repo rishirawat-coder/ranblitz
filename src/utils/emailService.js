@@ -261,5 +261,70 @@ module.exports = {
   sendOTPEmail,
   sendPasswordResetEmail,
   sendInvitationWithPasswordResetEmail,
-  getFrontendUrl
+  getFrontendUrl,
+  /**
+   * Send approval request email to approvers/reviewers
+   * @param {string} email - Recipient email
+   * @param {Object} data - Context for the email
+   * @param {string} data.requesterName - Name of the user requesting approval
+   * @param {string} data.tenantName - Name of the tenant/workspace
+   * @param {number|string} data.postId - Post ID
+   * @param {string} data.postName - Post title/name
+   * @param {string|null} data.description - Post description/excerpt
+   * @param {string[]} data.platforms - Target platforms
+   * @param {string} [data.linkOverride] - Optional direct link override
+   */
+  sendApprovalRequestEmail: async (email, data) => {
+    try {
+      const frontendUrl = getFrontendUrl();
+      const {
+        requesterName,
+        tenantName,
+        postId,
+        postName,
+        description,
+        platforms = [],
+        linkOverride
+      } = data;
+
+      const approvalLink = linkOverride || `${frontendUrl}/content?tab=review&postId=${postId}`;
+      const platformsText = Array.isArray(platforms) && platforms.length
+        ? platforms.map(p => String(p)).join(', ')
+        : 'No channels selected';
+
+      const mailOptions = {
+        from: `"${process.env.EMAIL_FROM_NAME}" <${process.env.EMAIL_FROM_ADDRESS}>`,
+        to: email,
+        subject: `Approval requested: ${postName}`,
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
+            <div style="background-color: white; padding: 24px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.08);">
+              <h2 style="margin-top: 0; color: #333;">Approval requested</h2>
+              <p style="color: #555;">${requesterName} has requested your approval on a post in <strong>${tenantName}</strong>.</p>
+              <div style="margin: 16px 0; padding: 12px; background-color: #f5f5f5; border-radius: 6px;">
+                <p style="margin: 0; color: #333;"><strong>Post:</strong> ${postName}</p>
+                ${description ? `<p style="margin: 8px 0 0; color: #666;"><strong>Summary:</strong> ${description}</p>` : ''}
+                <p style="margin: 8px 0 0; color: #666;"><strong>Channels:</strong> ${platformsText}</p>
+              </div>
+              <div style="text-align: center; margin: 24px 0;">
+                <a href="${approvalLink}" style="background-color: #f59e0b; color: white; padding: 12px 20px; text-decoration: none; border-radius: 6px; font-weight: 600;">Review & Approve</a>
+              </div>
+              <p style="color: #888; font-size: 12px;">If the button doesn’t work, copy and paste this link:</p>
+              <p style="color: #4CAF50; font-size: 12px; word-break: break-all; background-color: #f5f5f5; padding: 10px; border-radius: 4px;">${approvalLink}</p>
+            </div>
+            <div style="text-align: center; margin-top: 12px;">
+              <p style="color: #999; font-size: 12px;">This is an automated message. Please do not reply.</p>
+            </div>
+          </div>
+        `
+      };
+
+      await transporter.sendMail(mailOptions);
+      console.log(`Approval request email sent to ${email} for post ${postId}`);
+      return true;
+    } catch (error) {
+      console.error('Error sending approval request email:', error);
+      return false;
+    }
+  }
 };

@@ -7,7 +7,10 @@ const {
   Comment,
   PostChangeLog,
   ScheduledPost,
-  User
+  User,
+  Tenant,
+  Role,
+  UserRole
 } = require('../../../models');
 const {
   POST_STATUSES,
@@ -20,6 +23,13 @@ const {
 } = require('../helpers/paginationHelper');
 const { buildCommentTree } = require('../helpers/commentTree');
 const { deleteFile } = require('../../../utils/fileUpload');
+const {
+  notifyCommentCreated,
+  notifyPostStatusChanged,
+  notifyPostScheduled,
+  notifyApprovalRequested
+} = require('../../notifications/websocket');
+const { sendApprovalRequestEmail, getFrontendUrl } = require('../../../utils/emailService');
 
 const TRACKED_FIELDS = [
   'post_name',
@@ -481,6 +491,16 @@ const createComment = async (postId, payload, context) => {
     is_deleted: false
   });
 
+  // Emit websocket notification for new comment
+  try {
+    notifyCommentCreated({
+      tenantId: context.tenantId,
+      postId: Number(postId),
+      comment,
+      mentions: payload.mentions || []
+    });
+  } catch (_) {}
+
   return comment;
 };
 
@@ -725,6 +745,122 @@ const executePostAction = async (postId, action, payload = {}, context) => {
           [{ field: 'status', oldValue: previousStatus, newValue: nextStatus }],
           transaction
         );
+        // Emit status change
+        try {
+          notifyPostStatusChanged({
+            tenantId: context.tenantId,
+            postId: post.post_id,
+            previousStatus,
+            nextStatus
+          });
+        } catch (_) {}
+        // When moving to REVIEW, trigger approval notifications and emails
+        if (nextStatus === POST_STATUSES.REVIEW) {
+          try {
+            const approverAssignments = await PostAssignment.findAll({
+              where: {
+                tenant_id: context.tenantId,
+                post_id: post.post_id,
+                role: { [Op.iLike]: 'approver' }
+              },
+              transaction
+            });
+            const reviewerAssignments = await PostAssignment.findAll({
+              where: {
+                tenant_id: context.tenantId,
+                post_id: post.post_id,
+                role: { [Op.iLike]: 'reviewer' }
+              },
+              transaction
+            });
+            const approverIds = Array.from(new Set([
+              ...approverAssignments.map(a => Number(a.user_id)),
+              ...reviewerAssignments.map(a => Number(a.user_id))
+            ])).filter(Boolean);
+
+            // Fallback to tenant users with role 'approver'
+            let fallbackApproverIds = [];
+            if (approverIds.length === 0) {
+              const approverRole = await Role.findOne({
+                where: { name: { [Op.iLike]: 'approver' } },
+                transaction
+              });
+              if (approverRole) {
+                const userRoles = await UserRole.findAll({ where: { role_id: approverRole.id }, transaction });
+                const candidateIds = userRoles.map(ur => Number(ur.user_id));
+                const tenantApprovers = await User.findAll({
+                  where: { id: { [Op.in]: candidateIds }, tenant_id: context.tenantId },
+                  attributes: ['id'],
+                  transaction
+                });
+                fallbackApproverIds = tenantApprovers.map(u => Number(u.id));
+              }
+            }
+            const finalApproverIds = approverIds.length ? approverIds : fallbackApproverIds;
+
+            // Admin users in tenant (role name 'admin')
+            let adminIds = [];
+            const adminRole = await Role.findOne({ where: { name: { [Op.iLike]: 'admin' } }, transaction });
+            if (adminRole) {
+              const adminUserRoles = await UserRole.findAll({ where: { role_id: adminRole.id }, transaction });
+              const adminCandidateIds = adminUserRoles.map(ur => Number(ur.user_id));
+              const tenantAdmins = await User.findAll({
+                where: { id: { [Op.in]: adminCandidateIds }, tenant_id: context.tenantId },
+                attributes: ['id'],
+                transaction
+              });
+              adminIds = tenantAdmins.map(u => Number(u.id));
+            }
+
+            const requesterId = Number(context.userId);
+            const requester = await User.findOne({ where: { id: requesterId }, attributes: ['id','name','email'], transaction });
+
+            // Websocket notification
+            try {
+              notifyApprovalRequested({
+                tenantId: context.tenantId,
+                postId: post.post_id,
+                requestedBy: requesterId,
+                approverIds: finalApproverIds,
+                adminIds
+              });
+            } catch (__) {}
+
+            // Approval emails to approvers/reviewers
+            if (finalApproverIds.length) {
+              const approvers = await User.findAll({
+                where: { id: { [Op.in]: finalApproverIds } },
+                attributes: ['id','name','email'],
+                transaction
+              });
+              // Try to fetch tenant name for nicer emails
+              let tenantName = String(context.tenantId);
+              try {
+                const tenant = await Tenant.findOne({
+                  where: { id: context.tenantId },
+                  attributes: ['name'],
+                  transaction
+                });
+                if (tenant?.name) tenantName = tenant.name;
+              } catch (_) {}
+              const linkOverride = `${getFrontendUrl()}/content?tab=review&postId=${post.post_id}`;
+              for (const person of approvers) {
+                if (!person?.email) continue;
+                sendApprovalRequestEmail(person.email, {
+                  requesterName: requester?.name || 'A teammate',
+                  tenantName,
+                  postId: post.post_id,
+                  postName: post.post_name,
+                  description: post.description || null,
+                  platforms: Array.isArray(post.platforms) ? post.platforms : [],
+                  linkOverride
+                }).catch(() => {});
+              }
+            }
+          } catch (err) {
+            console.error('[Posts] approval request side-effects error:', err?.message || err);
+          }
+        }
         break;
       }
 
@@ -764,6 +900,20 @@ const executePostAction = async (postId, action, payload = {}, context) => {
           ],
           transaction
         );
+        // Emit schedule + status change
+        try {
+          notifyPostScheduled({
+            tenantId: context.tenantId,
+            postId: post.post_id,
+            scheduledTime
+          });
+          notifyPostStatusChanged({
+            tenantId: context.tenantId,
+            postId: post.post_id,
+            previousStatus,
+            nextStatus: POST_STATUSES.SCHEDULED
+          });
+        } catch (_) {}
         break;
       }
 
@@ -788,6 +938,15 @@ const executePostAction = async (postId, action, payload = {}, context) => {
           { scheduled_time: null, status: POST_STATUSES.APPROVED },
           { transaction }
         );
+        // Emit status change to APPROVED
+        try {
+          notifyPostStatusChanged({
+            tenantId: context.tenantId,
+            postId: post.post_id,
+            previousStatus,
+            nextStatus: POST_STATUSES.APPROVED
+          });
+        } catch (_) {}
         break;
       }
 
@@ -811,6 +970,15 @@ const executePostAction = async (postId, action, payload = {}, context) => {
           ],
           transaction
         );
+        // Emit publish event via status change
+        try {
+          notifyPostStatusChanged({
+            tenantId: context.tenantId,
+            postId: post.post_id,
+            previousStatus,
+            nextStatus: POST_STATUSES.PUBLISHED
+          });
+        } catch (_) {}
         break;
       }
 

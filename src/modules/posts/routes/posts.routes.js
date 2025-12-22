@@ -97,7 +97,7 @@ router.delete(
 // Comments
 router.post(
   '/:id/comments',
-  requirePermission(PERMISSIONS.posts.update.code),
+  requirePermission(PERMISSIONS.comments.create.code),
   validatePostIdParam,
   validateCommentPayload,
   createCommentHandler
@@ -105,13 +105,13 @@ router.post(
 
 router.get(
   '/:id/comments',
-  requirePermission(PERMISSIONS.posts.read.code),
+  requirePermission(PERMISSIONS.comments.read.code),
   validatePostIdParam,
   getCommentsHandler
 );
 router.delete(
   '/comments/:commentId',
-  requirePermission(PERMISSIONS.posts.update.code),
+  requirePermission(PERMISSIONS.comments.delete.code),
   validateCommentIdParam,
   deleteCommentHandler
 );

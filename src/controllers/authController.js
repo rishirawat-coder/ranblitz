@@ -7,6 +7,7 @@ const { sendOTPEmail, sendPasswordResetEmail } = require('../utils/emailService'
 const { DEFAULT_ROLES } = require('../constants/roles');
 const { assignRoleToUser, getUserPermissions, fetchAccessControl } = require('../utils/accessControl');
 const { assignDefaultFreePlan } = require('../utils/subscriptionUtils');
+const { ensureTenantLateProfile } = require('../modules/social-integrations/utils/autoProfile');
 const bcrypt = require('bcrypt');
 const { getRedisClient } = require('../loaders/redis');
 
@@ -263,6 +264,12 @@ const register = async (req, res) => {
 
     // Assign default free plan to the tenant
     await assignDefaultFreePlan(tenant.id);
+
+    // Auto-create Late profile for this tenant (non-blocking)
+    await ensureTenantLateProfile(tenant.id, {
+      name: tenant.name,
+      timezone: process.env.DEFAULT_TIMEZONE || 'UTC'
+    });
 
     const userSnapshot = user.get({ plain: true });
 

@@ -29,4 +29,7 @@ router.put('/:id/role', authMiddleware, requirePermission(PERMISSIONS.roles.assi
 // Invite user to tenant
 router.post('/invite', authMiddleware, requirePermission(PERMISSIONS.users.invite.code), tenantScopeMiddleware, userController.inviteUser);
 
+// Soft delete (deactivate) user in tenant
+router.delete('/:id', authMiddleware, requirePermission(PERMISSIONS.users.delete.code), validateUserId, handleValidationErrors, tenantScopeMiddleware, userController.deleteUser);
+
 module.exports = router;
