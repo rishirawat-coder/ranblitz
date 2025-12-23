@@ -39,7 +39,7 @@ const getTenantById = async (req, res) => {
 const updateTenant = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, domain } = req.body;
+    const { name, domain, country, timezone, logo } = req.body;
     
     const isSameTenant = String(req.user.tenant_id) === id;
     const isSystemUser = req.user.tenant_id === null;
@@ -52,7 +52,25 @@ const updateTenant = async (req, res) => {
       return res.status(404).json({ message: 'Tenant not found' });
     }
 
-    await tenant.update({ name, domain });
+    // Normalize timezone if provided
+    let normalizedTimezone;
+    if (typeof timezone === 'string' && timezone.length) {
+      normalizedTimezone = timezone;
+      if (normalizedTimezone !== 'UTC' && normalizedTimezone.includes('/')) {
+        const parts = normalizedTimezone.split('/');
+        normalizedTimezone = parts.map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()).join('/');
+      }
+    }
+
+    const updatePayload = {
+      ...(name !== undefined ? { name } : {}),
+      ...(domain !== undefined ? { domain } : {}),
+      ...(country !== undefined ? { country } : {}),
+      ...(logo !== undefined ? { logo } : {}),
+      ...(normalizedTimezone !== undefined ? { timezone: normalizedTimezone } : {}),
+    };
+
+    await tenant.update(updatePayload);
 
     res.status(200).json({ 
       message: 'Tenant updated successfully',

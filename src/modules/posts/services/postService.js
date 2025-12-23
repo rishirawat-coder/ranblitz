@@ -34,6 +34,7 @@ const { sendApprovalRequestEmail, getFrontendUrl } = require('../../../utils/ema
 const TRACKED_FIELDS = [
   'post_name',
   'post_type',
+  'content_type',
   'description',
   'platforms',
   'status',

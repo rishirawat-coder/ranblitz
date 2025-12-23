@@ -165,6 +165,11 @@ const connectDB = async () => {
               }
             }
             
+            // Ensure Tenant has country column without requiring a migration
+            if (model === models.Tenant) {
+              await ensureTenantCountryColumn();
+            }
+
             if (model === models.LatePost) {
               await ensureLatePostPostIdColumn();
             }
@@ -172,6 +177,11 @@ const connectDB = async () => {
             // Special handling for LateAccount - ensure new columns exist
             if (model === models.LateAccount) {
               await ensureLateAccountColumns();
+            }
+
+            // Ensure Post has content_type column without requiring a migration
+            if (model === models.Post) {
+              await ensurePostContentTypeColumn();
             }
 
             await model.sync(syncOptions);
@@ -228,6 +238,48 @@ const connectDB = async () => {
   }
 };
 
+// Ensure 'country' column exists on tenants table (migration-free)
+const ensureTenantCountryColumn = async () => {
+  try {
+    const [tableExists] = await sequelize.query(`
+      SELECT 1
+      FROM information_schema.tables
+      WHERE table_schema = 'public'
+        AND table_name = 'tenants'
+      LIMIT 1;
+    `);
+
+    if (!Array.isArray(tableExists) || tableExists.length === 0) {
+      return; // Table doesn't exist yet, will be created by sync
+    }
+
+    const [columnExists] = await sequelize.query(`
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'tenants'
+        AND column_name = 'country'
+      LIMIT 1;
+    `);
+
+    if (Array.isArray(columnExists) && columnExists.length > 0) {
+      return; // Column already exists
+    }
+
+    console.log("  ℹ️  Adding missing 'country' column to tenants...");
+    const queryInterface = sequelize.getQueryInterface();
+    await queryInterface.addColumn('tenants', 'country', {
+      type: DataTypes.STRING,
+      allowNull: true,
+      comment: 'Country for the tenant (e.g., IN, United States)'
+    });
+    console.log("      ✓ Added 'country' column to tenants");
+  } catch (error) {
+    console.error("      ✗ Failed to add 'country' column to tenants:", error.message);
+    // Do not throw to avoid blocking app startup; sync will proceed
+  }
+};
+
 const ensureLatePostPostIdColumn = async () => {
   try {
     const [tableExists] = await sequelize.query(`
@@ -271,6 +323,49 @@ const ensureLatePostPostIdColumn = async () => {
   } catch (error) {
     console.error('      ✗ Failed to add post_id column to late_posts:', error.message);
     throw error;
+  }
+};
+
+// Ensure 'content_type' column exists on posts table (migration-free)
+const ensurePostContentTypeColumn = async () => {
+  try {
+    const [tableExists] = await sequelize.query(`
+      SELECT 1
+      FROM information_schema.tables
+      WHERE table_schema = 'public'
+        AND table_name = 'posts'
+      LIMIT 1;
+    `);
+
+    if (!Array.isArray(tableExists) || tableExists.length === 0) {
+      return; // Table doesn't exist yet, will be created by sync
+    }
+
+    const [columnExists] = await sequelize.query(`
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'posts'
+        AND column_name = 'content_type'
+      LIMIT 1;
+    `);
+
+    if (Array.isArray(columnExists) && columnExists.length > 0) {
+      return; // Column already exists
+    }
+
+    console.log("  ℹ️  Adding missing 'content_type' column to posts...");
+    const queryInterface = sequelize.getQueryInterface();
+    await queryInterface.addColumn('posts', 'content_type', {
+      type: DataTypes.STRING(20),
+      allowNull: true,
+      defaultValue: 'post',
+      comment: 'Content type: reels | post | story'
+    });
+    console.log("      ✓ Added 'content_type' column to posts");
+  } catch (error) {
+    console.error("      ✗ Failed to add 'content_type' column to posts:", error.message);
+    // Do not throw to avoid blocking app startup; sync will proceed
   }
 };
 

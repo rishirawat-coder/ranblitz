@@ -27,14 +27,21 @@ if (!fs.existsSync(uploadsDir)) {
 // Configure multer for memory storage (for S3) or disk storage (for local)
 const storage = multer.memoryStorage();
 
-// File filter to accept only images
+// File filter to accept images and videos
 const fileFilter = (req, file, cb) => {
-  const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
+  const allowedTypes = [
+    // Images
+    'image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp',
+    // Videos
+    'video/mp4', 'video/mpeg', 'video/quicktime', 'video/x-msvideo', // avi
+    'video/x-matroska', // mkv
+    'video/webm'
+  ];
   
   if (allowedTypes.includes(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new Error('Invalid file type. Only JPEG, PNG, GIF, and WebP images are allowed.'), false);
+    cb(new Error('Invalid file type. Allowed: images (JPEG, PNG, GIF, WebP) and videos (MP4, MPEG, MOV, AVI, MKV, WEBM).'), false);
   }
 };
 
@@ -43,7 +50,7 @@ const upload = multer({
   storage: storage,
   fileFilter: fileFilter,
   limits: {
-    fileSize: 5 * 1024 * 1024 // 5MB limit
+    fileSize: 500 * 1024 * 1024 // 500MB limit
   }
 });
 

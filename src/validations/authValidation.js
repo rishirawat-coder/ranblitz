@@ -52,7 +52,27 @@ const validateRegistration = [
     .optional()
     .trim()
     .isLength({ min: 2, max: 100 })
-    .withMessage('Tenant name must be between 2 and 100 characters')
+    .withMessage('Tenant name must be between 2 and 100 characters'),
+
+  body('country')
+    .optional()
+    .trim()
+    .isLength({ min: 2, max: 100 })
+    .withMessage('Country must be between 2 and 100 characters'),
+
+  body('timezone')
+    .optional()
+    .trim()
+    .isLength({ min: 2, max: 100 })
+    .withMessage('Timezone must be between 2 and 100 characters')
+    .matches(/^[A-Za-z_]+\/[A-Za-z_]+$|^UTC$/)
+    .withMessage('Timezone must be in IANA format (e.g., Asia/Kolkata, Europe/London, UTC)')
+  ,
+  body('timezone_code')
+    .optional()
+    .trim()
+    .matches(/^UTC[+-]\d{2}:\d{2}$/)
+    .withMessage('Timezone code must be in format UTC±HH:MM (e.g., UTC+05:30)')
 ];
 
 /**

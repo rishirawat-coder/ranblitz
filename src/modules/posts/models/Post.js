@@ -22,6 +22,12 @@ const Post = sequelize.define(
       type: DataTypes.STRING(50),
       allowNull: false
     },
+    content_type: {
+      type: DataTypes.STRING(20),
+      allowNull: true,
+      defaultValue: 'post',
+      comment: 'Content type: reels | post | story'
+    },
     description: {
       type: DataTypes.TEXT,
       allowNull: true

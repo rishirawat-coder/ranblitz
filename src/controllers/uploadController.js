@@ -38,7 +38,7 @@ const upload = async (req, res) => {
     if (error.message.includes('File too large')) {
       return res.status(400).json({
         success: false,
-        message: 'File size exceeds 5MB limit'
+        message: 'File size exceeds 500MB limit'
       });
     }
 
@@ -59,8 +59,15 @@ const getUploadInfo = async (req, res) => {
       success: true,
       data: {
         storage: hasS3Credentials() ? 's3' : 'local',
-        maxFileSize: '5MB',
-        allowedTypes: ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'],
+        maxFileSize: '500MB',
+        allowedTypes: [
+          // Images
+          'image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp',
+          // Videos
+          'video/mp4', 'video/mpeg', 'video/quicktime', 'video/x-msvideo', // avi
+          'video/x-matroska', // mkv
+          'video/webm'
+        ],
         s3Configured: hasS3Credentials()
       }
     });

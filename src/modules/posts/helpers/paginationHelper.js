@@ -38,6 +38,13 @@ const buildPostListQuery = (query = {}, tenantId) => {
     };
   }
 
+  const contentTypes = normalizeArray(query.content_type);
+  if (contentTypes.length) {
+    filters.content_type = {
+      [Op.in]: contentTypes.map((type) => type.toLowerCase())
+    };
+  }
+
   const platforms = normalizeArray(query.platforms);
   if (platforms.length) {
     filters.platforms = {

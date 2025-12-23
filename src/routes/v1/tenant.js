@@ -17,6 +17,8 @@ router.put(
   '/:id',
   authMiddleware,
   requirePermission(PERMISSIONS.tenants.update.code),
+  require('../../validations/tenantValidation').validateUpdateTenant,
+  require('../../validations/validationMiddleware').handleValidationErrors,
   tenantController.updateTenant
 );
 

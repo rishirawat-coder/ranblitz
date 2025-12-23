@@ -289,6 +289,7 @@ const PERMISSIONS = {
       description: 'Allows changing post workflow status (approve, schedule, publish now, etc.).'
     }
   },
+
   // Comment permissions (scoped under Posts group)
   comments: {
     create: {

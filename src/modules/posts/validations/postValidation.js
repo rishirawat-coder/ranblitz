@@ -18,6 +18,10 @@ const assignmentSchema = z.object({
 const basePostSchema = z.object({
   post_name: z.string().trim().min(3).max(255),
   post_type: z.string().trim().min(2).max(50),
+  content_type: z
+    .enum(['reels', 'post', 'story'])
+    .default('post')
+    .optional(),
   description: z.string().trim().max(5000).optional().nullable(),
   platforms: z
     .array(z.string().trim().min(1).max(100))
@@ -64,6 +68,7 @@ const paginationSchema = z.object({
     .optional(),
   status: z.union([z.string(), z.array(z.string())]).optional(),
   post_type: z.union([z.string(), z.array(z.string())]).optional(),
+  content_type: z.union([z.string(), z.array(z.string())]).optional(),
   platforms: z.union([z.string(), z.array(z.string())]).optional(),
   search: z.string().optional(),
   created_from: z.string().optional(),

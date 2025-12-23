@@ -11,13 +11,13 @@ const validateCreateTenant = [
     .isLength({ min: 2, max: 100 })
     .withMessage('Tenant name must be between 2 and 100 characters'),
   
-  body('domain')
-    .optional()
-    .trim()
-    .isLength({ min: 3, max: 255 })
-    .withMessage('Domain must be between 3 and 255 characters')
-    .matches(/^[a-z0-9]+([\-\.]{1}[a-z0-9]+)*\.[a-z]{2,}$/i)
-    .withMessage('Must be a valid domain name'),
+  // body('domain')
+  //   .optional()
+  //   .trim()
+  //   .isLength({ min: 3, max: 255 })
+  //   .withMessage('Domain must be between 3 and 255 characters')
+  //   .matches(/^[a-z0-9]+([\-\.]{1}[a-z0-9]+)*\.[a-z]{2,}$/i)
+  //   .withMessage('Must be a valid domain name'),
   
   body('plan')
     .optional()
@@ -31,7 +31,12 @@ const validateCreateTenant = [
     .isLength({ min: 2, max: 100 })
     .withMessage('Timezone must be between 2 and 100 characters')
     .matches(/^[A-Za-z_]+\/[A-Za-z_]+$|^UTC$/)
-    .withMessage('Timezone must be in IANA timezone format (e.g., America/New_York, Europe/London, UTC)')
+    .withMessage('Timezone must be in IANA timezone format (e.g., America/New_York, Europe/London, UTC)'),
+  body('country')
+    .optional()
+    .trim()
+    .isLength({ min: 2, max: 100 })
+    .withMessage('Country must be between 2 and 100 characters')
 ];
 
 /**
@@ -44,13 +49,13 @@ const validateUpdateTenant = [
     .isLength({ min: 2, max: 100 })
     .withMessage('Tenant name must be between 2 and 100 characters'),
   
-  body('domain')
-    .optional()
-    .trim()
-    .isLength({ min: 3, max: 255 })
-    .withMessage('Domain must be between 3 and 255 characters')
-    .matches(/^[a-z0-9]+([\-\.]{1}[a-z0-9]+)*\.[a-z]{2,}$/i)
-    .withMessage('Must be a valid domain name'),
+  // body('domain')
+  //   .optional()
+  //   .trim()
+  //   .isLength({ min: 3, max: 255 })
+  //   .withMessage('Domain must be between 3 and 255 characters')
+  //   .matches(/^[a-z0-9]+([\-\.]{1}[a-z0-9]+)*\.[a-z]{2,}$/i)
+  //   .withMessage('Must be a valid domain name'),
   
   body('plan')
     .optional()
@@ -68,7 +73,12 @@ const validateUpdateTenant = [
     .isLength({ min: 2, max: 100 })
     .withMessage('Timezone must be between 2 and 100 characters')
     .matches(/^[A-Za-z_]+\/[A-Za-z_]+$|^UTC$/)
-    .withMessage('Timezone must be in IANA timezone format (e.g., America/New_York, Europe/London, UTC)')
+    .withMessage('Timezone must be in IANA timezone format (e.g., America/New_York, Europe/London, UTC)'),
+  body('country')
+    .optional()
+    .trim()
+    .isLength({ min: 2, max: 100 })
+    .withMessage('Country must be between 2 and 100 characters')
 ];
 
 /**
@@ -92,13 +102,13 @@ const validateCreateSubTenant = [
     .isLength({ min: 2, max: 100 })
     .withMessage('Tenant name must be between 2 and 100 characters'),
   
-  body('domain')
-    .optional()
-    .trim()
-    .isLength({ min: 3, max: 255 })
-    .withMessage('Domain must be between 3 and 255 characters')
-    .matches(/^[a-z0-9]+([\-\.]{1}[a-z0-9]+)*\.[a-z]{2,}$/i)
-    .withMessage('Must be a valid domain name'),
+  // body('domain')
+  //   .optional()
+  //   .trim()
+  //   .isLength({ min: 3, max: 255 })
+  //   .withMessage('Domain must be between 3 and 255 characters')
+  //   .matches(/^[a-z0-9]+([\-\.]{1}[a-z0-9]+)*\.[a-z]{2,}$/i)
+  //   .withMessage('Must be a valid domain name'),
   
   body('timezone')
     .optional()

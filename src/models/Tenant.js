@@ -38,6 +38,11 @@ const Tenant = sequelize.define('Tenant', {
     defaultValue: 'UTC',
     comment: 'Timezone for the tenant (e.g., UTC, America/New_York, Europe/London)'
   },
+  country: {
+    type: DataTypes.STRING,
+    allowNull: true,
+    comment: 'Country for the tenant (e.g., IN, United States)'
+  },
   parent_tenant_id: {
     type: DataTypes.INTEGER,
     allowNull: true,

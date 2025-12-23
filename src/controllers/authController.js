@@ -212,7 +212,7 @@ async function invalidateAccessSnapshot(userId) {
  */
 const register = async (req, res) => {
   try {
-    const { email, password, name, tenant_name, phone_number } = req.body;
+    const { email, password, name, tenant_name, phone_number, country, timezone, timezone_code } = req.body;
 
     // Check if user already exists
     const existingUser = await User.findOne({ where: { email } });
@@ -223,11 +223,20 @@ const register = async (req, res) => {
       });
     }
 
+    // Normalize timezone to proper IANA format
+    let normalizedTimezone = timezone || 'UTC';
+    if (normalizedTimezone !== 'UTC' && typeof normalizedTimezone === 'string' && normalizedTimezone.includes('/')) {
+      const parts = normalizedTimezone.split('/');
+      normalizedTimezone = parts.map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()).join('/');
+    }
+
     // Create tenant
     const tenant = await Tenant.create({
       name: tenant_name || `${name}'s Workspace`,
       created_by: 0, // Temporary ID, will be updated after user creation
-      plan: 'free'
+      plan: 'free',
+      country: country || null,
+      timezone: normalizedTimezone
     });
 
     // Get Admin role or create it if it doesn't exist
@@ -266,10 +275,10 @@ const register = async (req, res) => {
     await assignDefaultFreePlan(tenant.id);
 
     // Auto-create Late profile for this tenant (non-blocking)
-    await ensureTenantLateProfile(tenant.id, {
-      name: tenant.name,
-      timezone: process.env.DEFAULT_TIMEZONE || 'UTC'
-    });
+    // await ensureTenantLateProfile(tenant.id, {
+    //   name: tenant.name,
+    //   timezone: tenant.timezone || process.env.DEFAULT_TIMEZONE || 'UTC'
+    // });
 
     const userSnapshot = user.get({ plain: true });
 
