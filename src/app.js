@@ -48,6 +48,8 @@ app.use((req, res, next) => {
 
 // -------- FIX: Use helmet but disable features that force HTTPS ----
 app.use(helmet({
+  // Disable HSTS so browsers don't force HTTPS on HTTP deployments
+  hsts: false,
   crossOriginOpenerPolicy: false,
   crossOriginEmbedderPolicy: false,
   crossOriginResourcePolicy: false,
