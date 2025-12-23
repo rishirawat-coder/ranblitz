@@ -13,9 +13,9 @@
       "url": "https://opensource.org/licenses/MIT"
     }
   },
-  "host": "localhost:3000",
+  "host": "13.204.143.160:5000",
   "basePath": "/api/v1",
-  "schemes": ["http", "https"],
+  "schemes": ["http"],
   "consumes": ["application/json"],
   "produces": ["application/json"],
   "securityDefinitions": {
@@ -2905,6 +2905,7 @@
           {"name": "limit", "in": "query", "type": "integer", "description": "Items per page (default 20, max 100)"},
           {"name": "status", "in": "query", "type": "string", "description": "Filter by status (comma separated)"},
           {"name": "post_type", "in": "query", "type": "string", "description": "Filter by post type (comma separated)"},
+          {"name": "content_type", "in": "query", "type": "string", "description": "Filter by content type (comma separated)"},
           {"name": "platforms", "in": "query", "type": "string", "description": "Filter by platforms (comma separated)"},
           {"name": "search", "in": "query", "type": "string", "description": "Search across post name and description"},
           {"name": "created_from", "in": "query", "type": "string", "format": "date-time"},
@@ -4986,6 +4987,7 @@
         "tenant_id": {"type": "integer"},
         "post_name": {"type": "string"},
         "post_type": {"type": "string"},
+        "content_type": {"type": "string", "enum": ["reels", "post", "story"], "default": "post"},
         "description": {"type": "string"},
         "platforms": {"type": "array", "items": {"type": "string"}},
         "status": {
@@ -5219,6 +5221,7 @@
       "properties": {
         "post_name": {"type": "string"},
         "post_type": {"type": "string"},
+        "content_type": {"type": "string", "enum": ["reels", "post", "story"], "default": "post"},
         "description": {"type": "string"},
         "platforms": {"type": "array", "items": {"type": "string"}},
         "status": {
@@ -5244,6 +5247,7 @@
       "properties": {
         "post_name": {"type": "string"},
         "post_type": {"type": "string"},
+        "content_type": {"type": "string", "enum": ["reels", "post", "story"], "default": "post"},
         "description": {"type": "string"},
         "platforms": {"type": "array", "items": {"type": "string"}},
         "status": {

@@ -56,15 +56,11 @@ app.use(helmet({
 
 // CORS setup
 const allowedOrigins = [
-  "http://13.203.155.124:3000",
+  "http://13.204.143.160:5000",
   "http://localhost:3000",
   "http://localhost:5173",
-  "http://localhost:8080",
-  "http://127.0.0.1:3000",
-  "http://127.0.0.1:5173",
-  "http://127.0.0.1:5500/",
-  "http://127.0.0.1:5500/test-posts.html",
-  "https://unpampered-marg-unmet.ngrok-free.dev"
+  "http://localhost:8080"
+ 
 ];
 
 // Configure CORS with explicit options
