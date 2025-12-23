@@ -50,6 +50,8 @@ app.use((req, res, next) => {
 app.use(helmet({
   // Disable HSTS so browsers don't force HTTPS on HTTP deployments
   hsts: false,
+  // Explicitly disable CSP to avoid any browser-side upgrades of HTTP assets
+  contentSecurityPolicy: false,
   crossOriginOpenerPolicy: false,
   crossOriginEmbedderPolicy: false,
   crossOriginResourcePolicy: false,
