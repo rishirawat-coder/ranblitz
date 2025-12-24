@@ -1,4 +1,5 @@
 const { Op } = require('sequelize');
+const sequelize = require('../../../config/database');
 const { POST_SORT_FIELDS, SEARCHABLE_FIELDS } = require('../constants');
 
 const DEFAULT_LIMIT = 20;
@@ -45,11 +46,24 @@ const buildPostListQuery = (query = {}, tenantId) => {
     };
   }
 
-  const platforms = normalizeArray(query.platforms);
+  const platforms = normalizeArray(query.platforms).map((p) => p.toLowerCase());
   if (platforms.length) {
-    filters.platforms = {
-      [Op.contains]: platforms
-    };
+    const inList = platforms.map((p) => `'${p.replace(/'/g, "''")}'`).join(', ');
+    const stringMatches = platforms.map((p) => `'"${p}"'`).join(', ');
+    const clause = `EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements("Post"."platforms") AS elem
+      WHERE (
+        jsonb_typeof(elem) = 'string' AND lower((elem)::text) IN (${stringMatches})
+      ) OR (
+        jsonb_typeof(elem) = 'object' AND (
+          lower(elem->>'platform') IN (${inList})
+          OR EXISTS (SELECT 1 FROM jsonb_object_keys(elem) AS k WHERE lower(k) IN (${inList}))
+        )
+      )
+    )`;
+    if (!filters[Op.and]) filters[Op.and] = [];
+    filters[Op.and].push(sequelize.literal(clause));
   }
 
   if (query.created_from || query.created_to) {

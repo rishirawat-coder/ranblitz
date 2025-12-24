@@ -289,7 +289,15 @@ module.exports = {
 
       const approvalLink = linkOverride || `${frontendUrl}/content?tab=review&postId=${postId}`;
       const platformsText = Array.isArray(platforms) && platforms.length
-        ? platforms.map(p => String(p)).join(', ')
+        ? platforms.map(p => {
+            if (typeof p === 'string') return p;
+            if (p && typeof p === 'object') {
+              if ('platform' in p) return String(p.platform);
+              const keys = Object.keys(p);
+              return keys.length ? keys[0] : '[unknown]';
+            }
+            return String(p);
+          }).join(', ')
         : 'No channels selected';
 
       const mailOptions = {

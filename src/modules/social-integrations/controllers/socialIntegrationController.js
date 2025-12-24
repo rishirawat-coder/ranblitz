@@ -1054,21 +1054,29 @@ const publishLatePost = async (req, res) => {
     } else if (post.platforms && Array.isArray(post.platforms) && post.platforms.length > 0) {
       // Fallback to post.platforms if accountIds not provided
       platforms = post.platforms
-        .map(platform => {
+        .flatMap(platform => {
           if (typeof platform === 'string') {
-            return {
+            return [{
               platform: platform.toLowerCase(),
-              accountId: req.body.accountIds?.[platform] || null
-            };
+              accountId: req.body.accountIds?.[platform.toLowerCase()] || null
+            }];
           } else if (platform && typeof platform === 'object') {
-            return {
+            // Handle keyed object formats: { instagram: "id" }
+            if (!platform.platform) {
+              const entries = Object.entries(platform);
+              return entries.map(([key, value]) => ({
+                platform: String(key).toLowerCase(),
+                accountId: typeof value === 'string' ? value : (value?.accountId || value?.account_id || req.body.accountIds?.[String(key).toLowerCase()] || null)
+              }));
+            }
+            return [{
               platform: (platform.platform || '').toLowerCase(),
-              accountId: platform.accountId || req.body.accountIds?.[platform.platform] || null
-            };
+              accountId: platform.accountId || req.body.accountIds?.[(platform.platform || '').toLowerCase()] || null
+            }];
           }
-          return null;
+          return [];
         })
-        .filter(p => p && p.accountId); // Filter out null entries and those without accountId
+        .filter(p => p && p.accountId); // Filter out entries without accountId
     }
 
     if (platforms.length === 0) {
@@ -1998,14 +2006,14 @@ const rescheduleLatePost = async (req, res) => {
           accountId: null // Will need accountId from metadata or request
         }));
       } else if (firstPlatform && typeof firstPlatform === 'object' && !firstPlatform.platform) {
-        // Might be in wrong format, try to extract
-        platforms = platforms.map(p => {
-          if (p.platform) return p;
-          // Try to extract from nested structure
-          return {
-            platform: (p.name || p.type || '').toLowerCase(),
-            accountId: p.accountId || p.id || null
-          };
+        // Handle keyed object format: { instagram: "id" }
+        platforms = platforms.flatMap(p => {
+          if (p.platform) return [p];
+          const entries = Object.entries(p);
+          return entries.map(([key, value]) => ({
+            platform: String(key).toLowerCase(),
+            accountId: typeof value === 'string' ? value : (value?.accountId || value?.account_id || null)
+          }));
         }).filter(p => p && p.platform);
       }
       // If already in correct format (has platform property), use as is

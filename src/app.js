@@ -60,9 +60,6 @@ app.use(helmet({
 
 // CORS setup
 const allowedOrigins = [
-  "http://13.204.143.160:5000",
-  "http://localhost:3000",
-  "http://localhost:5173",
   "http://localhost:8080"
  
 ];

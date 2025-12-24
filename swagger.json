@@ -13,7 +13,7 @@
       "url": "https://opensource.org/licenses/MIT"
     }
   },
-  "host": "13.204.143.160:5000",
+  "host": "localhost:3000",
   "basePath": "/api/v1",
   "schemes": ["http"],
   "consumes": ["application/json"],
@@ -4989,7 +4989,18 @@
         "post_type": {"type": "string"},
         "content_type": {"type": "string", "enum": ["reels", "post", "story"], "default": "post"},
         "description": {"type": "string"},
-        "platforms": {"type": "array", "items": {"type": "string"}},
+        "platforms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["platform", "accountId"],
+            "properties": {
+              "platform": {"type": "string", "example": "instagram"},
+              "accountId": {"type": "string", "example": "aco121121"}
+            }
+          },
+          "description": "List of target platforms with associated account identifiers"
+        },
         "status": {
           "type": "string",
           "enum": ["draft", "review", "approved", "scheduled", "published"]
@@ -5223,7 +5234,18 @@
         "post_type": {"type": "string"},
         "content_type": {"type": "string", "enum": ["reels", "post", "story"], "default": "post"},
         "description": {"type": "string"},
-        "platforms": {"type": "array", "items": {"type": "string"}},
+        "platforms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["platform", "accountId"],
+            "properties": {
+              "platform": {"type": "string", "example": "instagram"},
+              "accountId": {"type": "string", "example": "aco121121"}
+            }
+          },
+          "description": "List of target platforms with associated account identifiers"
+        },
         "status": {
           "type": "string",
           "enum": ["draft", "review", "approved", "scheduled", "published"],
@@ -5249,7 +5271,18 @@
         "post_type": {"type": "string"},
         "content_type": {"type": "string", "enum": ["reels", "post", "story"], "default": "post"},
         "description": {"type": "string"},
-        "platforms": {"type": "array", "items": {"type": "string"}},
+        "platforms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["platform", "accountId"],
+            "properties": {
+              "platform": {"type": "string", "example": "facebook"},
+              "accountId": {"type": "string", "example": "asdsad123"}
+            }
+          },
+          "description": "List of target platforms with associated account identifiers"
+        },
         "status": {
           "type": "string",
           "enum": ["draft", "review", "approved", "scheduled", "published"]

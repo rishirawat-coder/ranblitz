@@ -15,6 +15,41 @@ const assignmentSchema = z.object({
   role: z.string().trim().min(2).max(100)
 });
 
+const canonicalizePlatforms = (arr) => {
+  const result = [];
+  for (const item of arr || []) {
+    if (!item) continue;
+    if (typeof item === 'string') {
+      // Convert string platform to keyed object with null account id
+      const key = item.trim().toLowerCase();
+      result.push({ [key]: null });
+    } else if (typeof item === 'object' && 'platform' in item) {
+      // Convert { platform, accountId } to keyed object
+      const key = String(item.platform).trim().toLowerCase();
+      const rawId = item.accountId ?? item.account_id ?? null;
+      const id = typeof rawId === 'string' ? rawId.trim() : rawId;
+      result.push({ [key]: id });
+    } else if (typeof item === 'object') {
+      // Already a keyed object: { instagram: "aco121121" } or nested account info
+      const next = {};
+      for (const [platform, value] of Object.entries(item)) {
+        if (!platform) continue;
+        const key = String(platform).trim().toLowerCase();
+        let id = null;
+        if (typeof value === 'string') {
+          id = value.trim();
+        } else if (value && typeof value === 'object') {
+          const acc = value.accountId ?? value.account_id ?? null;
+          id = typeof acc === 'string' ? acc.trim() : acc;
+        }
+        next[key] = id;
+      }
+      if (Object.keys(next).length) result.push(next);
+    }
+  }
+  return result;
+};
+
 const basePostSchema = z.object({
   post_name: z.string().trim().min(3).max(255),
   post_type: z.string().trim().min(2).max(50),
@@ -23,9 +58,29 @@ const basePostSchema = z.object({
     .default('post')
     .optional(),
   description: z.string().trim().max(5000).optional().nullable(),
+  // Accept: ["instagram"], [{ platform, accountId }], or [{ instagram: "aco121121" }]
   platforms: z
-    .array(z.string().trim().min(1).max(100))
-    .min(1),
+    .array(
+      z.union([
+        z.string().trim().min(1),
+        z.object({
+          platform: z.string().trim().min(1),
+          accountId: z.string().trim().min(1).optional().nullable()
+        }),
+        z.record(
+          z.union([
+            z.string().trim().min(1),
+            z.object({
+              accountId: z.string().trim().min(1).optional(),
+              account_id: z.string().trim().min(1).optional(),
+              account_name: z.string().trim().min(1).optional()
+            })
+          ])
+        )
+      ])
+    )
+    .min(1)
+    .transform(canonicalizePlatforms),
   scheduled_time: z
     .string()
     .refine((val) => {
