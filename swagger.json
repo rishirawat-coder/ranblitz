@@ -761,7 +761,7 @@
           {
             "in": "body",
             "name": "body",
-            "description": "User profile updates (name, phone_number, and profile_image)",
+            "description": "User profile updates (name, phone_number, profile_image, password)",
             "required": true,
             "schema": {
               "type": "object",
@@ -780,6 +780,12 @@
                   "type": "string",
                   "description": "URL to user's profile image (from /upload endpoint)",
                   "example": "https://your-bucket.s3.amazonaws.com/uploads/1699105920-abc123.jpg"
+                },
+                "password": {
+                  "type": "string",
+                  "format": "password",
+                  "description": "Optional new password; updates if provided",
+                  "example": "NewSecurePass123!"
                 }
               }
             }

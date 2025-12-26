@@ -259,7 +259,7 @@ const getProfile = async (req, res) => {
  */
 const updateProfile = async (req, res) => {
   try {
-    const { name, phone_number, profile_image, email } = req.body;
+    const { name, phone_number, profile_image, email, password } = req.body;
     
     // Prevent email updates
     if (email !== undefined) {
@@ -285,6 +285,7 @@ const updateProfile = async (req, res) => {
     if (name !== undefined) updateData.name = name;
     if (phone_number !== undefined) updateData.phone_number = phone_number;
     if (profile_image !== undefined) updateData.profile_image = profile_image;
+    if (password !== undefined && typeof password === 'string' && password.length > 0) updateData.password = password;
 
     await user.update(updateData);
 
