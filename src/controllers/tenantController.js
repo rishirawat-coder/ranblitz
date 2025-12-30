@@ -34,6 +34,38 @@ const getTenantById = async (req, res) => {
 };
 
 /**
+ * Get sub-tenants for a parent tenant
+ * Sub-tenants are tenants where parent_tenant_id matches the requested tenant id
+ */
+const getSubTenantsByParentId = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const parentTenantId = Number.parseInt(id, 10);
+
+    if (Number.isNaN(parentTenantId)) {
+      return res.status(400).json({ message: 'Invalid tenant id' });
+    }
+
+    const hasTenantReadPermission = (req.user.permissions || []).includes(PERMISSIONS.tenants.read.code);
+    if (String(req.user.tenant_id) !== String(parentTenantId) && !hasTenantReadPermission) {
+      return res.status(403).json({ message: 'Unauthorized access to tenant' });
+    }
+
+    const subtenants = await Tenant.findAll({
+      where: {
+        parent_tenant_id: parentTenantId
+      },
+      order: [['id', 'ASC']]
+    });
+
+    res.status(200).json({ subtenants });
+  } catch (error) {
+    console.error('Get sub-tenants error:', error);
+    res.status(500).json({ message: 'Internal server error' });
+  }
+};
+
+/**
  * Update tenant details
  */
 const updateTenant = async (req, res) => {
@@ -339,6 +371,7 @@ const createSubTenant = async (req, res) => {
 
 module.exports = {
   getTenantById,
+  getSubTenantsByParentId,
   updateTenant,
   getAllTenants,
   changeTenantPlan,

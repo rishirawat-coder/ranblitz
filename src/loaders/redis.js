@@ -5,8 +5,11 @@ dotenv.config();
 
 let redisClient;
 
-console.log("Redis URL:", process.env.REDIS_URL);
 const connectRedis = async () => {
+  if (!process.env.REDIS_URL) {
+    return null;
+  }
+
   try {
     redisClient = redis.createClient({
       url: process.env.REDIS_URL,
@@ -48,6 +51,17 @@ const connectRedis = async () => {
     return redisClient;
   } catch (error) {
     console.error('Unable to connect to Redis:', error);
+    try {
+      if (redisClient) {
+        await redisClient.disconnect();
+      }
+    } catch (disconnectError) {
+      if (!disconnectError || disconnectError.name !== 'ClientClosedError') {
+        console.error('Failed to cleanup Redis client after connection error:', disconnectError);
+      }
+    } finally {
+      redisClient = undefined;
+    }
     // Don't throw - allow app to continue without Redis
     // The controllers will fall back to database
     return null;

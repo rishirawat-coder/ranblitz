@@ -190,7 +190,14 @@ app.get('/health', async (req, res) => {
 // DB & Redis and start server
 const startServer = async () => {
   try {
-    await connectDB();
+    try {
+      await connectDB();
+    } catch (dbError) {
+      if (process.env.NODE_ENV === 'production') {
+        throw dbError;
+      }
+      console.warn('Database connection failed, continuing without DB:', dbError.message);
+    }
     
     // Try to connect Redis, but don't fail if it doesn't connect
     // The app will work without Redis, just without caching
@@ -201,16 +208,40 @@ const startServer = async () => {
       console.warn('API will work but without Redis caching benefits');
     }
     
-    const PORT = process.env.PORT || 3000;
-    const server = http.createServer(app);
+    let port = Number.parseInt(process.env.PORT || '3000', 10);
+    const maxPortAttempts = 10;
 
-    // Initialize common websocket module
-    const { initWebsocket } = require('./modules/notifications/websocket');
-    initWebsocket(server);
+    for (let attempt = 0; attempt < maxPortAttempts; attempt += 1) {
+      const server = http.createServer(app);
 
-    server.listen(PORT, () => {
-      console.log(`Server running on port ${PORT} with websocket`);
-    });
+      const { initWebsocket } = require('./modules/notifications/websocket');
+      initWebsocket(server);
+
+      try {
+        await new Promise((resolve, reject) => {
+          server.once('error', reject);
+          server.listen(port, resolve);
+        });
+
+        console.log(`Server running on port ${port} with websocket`);
+        return;
+      } catch (listenError) {
+        try {
+          server.close();
+        } catch (closeError) {
+          console.error('Failed to close server after listen error:', closeError);
+        }
+
+        if (process.env.NODE_ENV !== 'production' && listenError && listenError.code === 'EADDRINUSE') {
+          port += 1;
+          continue;
+        }
+
+        throw listenError;
+      }
+    }
+
+    throw new Error('Unable to find a free port to start the server');
   } catch (error) {
     console.error('Failed to start server:', error);
     process.exit(1);

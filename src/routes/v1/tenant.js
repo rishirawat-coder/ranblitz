@@ -9,6 +9,9 @@ const { handleValidationErrors } = require('../../validations/validationMiddlewa
 
 const router = express.Router();
 
+// Get sub-tenants by parent tenant ID
+router.get('/:id/subtenants', authMiddleware, tenantController.getSubTenantsByParentId);
+
 // Get tenant details
 router.get('/:id', authMiddleware, tenantController.getTenantById);
 
